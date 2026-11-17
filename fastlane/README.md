@@ -1,0 +1,25 @@
+# Store listings
+
+The App Store and Google Play text, in the folder layout fastlane uses
+(`deliver` for the App Store, `supply` for Google Play). You can upload it with
+fastlane or paste each file into App Store Connect / Play Console by hand.
+
+| Store field | File | Limit |
+|---|---|---|
+| App Store name | `metadata/en-US/name.txt` | 30 |
+| App Store subtitle | `metadata/en-US/subtitle.txt` | 30 |
+| App Store keywords | `metadata/en-US/keywords.txt` | 100 |
+| App Store promotional text | `metadata/en-US/promotional_text.txt` | 170 |
+| App Store description | `metadata/en-US/description.txt` | 4000 |
+| Privacy / marketing / support URL | `metadata/en-US/*_url.txt` | |
+| Play title | `metadata/android/en-US/title.txt` | 30 |
+| Play short description | `metadata/android/en-US/short_description.txt` | 80 |
+| Play full description | `metadata/android/en-US/full_description.txt` | 4000 |
+
+The two descriptions are the same text; change both together. Why these words
+were chosen is in `../RESEARCH.md`, section 6. Before release, check that every
+claim is still true (servers, "no ads", kill switch) and never add "no-logs",
+"unlimited" or "free" until they are.
+
+The privacy policy and landing page live on the personal website
+(`personal-website/data/privacy/openlane.toml` and `data/apps/openlane.toml`).

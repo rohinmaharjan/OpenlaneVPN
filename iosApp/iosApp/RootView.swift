@@ -1,4 +1,5 @@
 import OpenlaneKit
+import StoreKit
 import SwiftUI
 
 enum AppTab: Hashable { case connect, locations, speed, settings }
@@ -6,6 +7,7 @@ enum AppTab: Hashable { case connect, locations, speed, settings }
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @State private var tab = AppTab.connect
+    @Environment(\.requestReview) private var requestReview
 
     var body: some View {
         TabView(selection: $tab) {
@@ -22,5 +24,14 @@ struct RootView: View {
         }
         .preferredColorScheme(model.theme.colorScheme)
         .task { await model.start() }
+        .onChange(of: model.askForReview) { _, ask in
+            guard ask else { return }
+            model.reviewRequested()
+            Task {
+                try? await Task.sleep(for: .seconds(2)) // let "Protected" show first
+                // iOS decides whether the dialog actually appears (at most three times a year).
+                requestReview()
+            }
+        }
     }
 }

@@ -121,4 +121,17 @@ struct FallbackTests {
         model.toggleConnection()
         #expect(engine.tried.last == "b")
     }
+
+    @Test func asksForARatingOnceAfterTheThirdConnect() async {
+        let (model, engine) = await setup()
+        for _ in 1..<AppModel.reviewAfterConnects {
+            model.toggleConnection(); engine.succeed(); model.toggleConnection()
+        }
+        #expect(!model.askForReview)
+        model.toggleConnection(); engine.succeed()
+        #expect(model.askForReview)
+        model.reviewRequested()
+        model.toggleConnection(); model.toggleConnection(); engine.succeed()
+        #expect(!model.askForReview) // never twice
+    }
 }

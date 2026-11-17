@@ -1,0 +1,27 @@
+Openlane VPN keeps your connection private with one tap.
+
+Connect on café, airport and hotel Wi-Fi without worrying about who else is on the network. Openlane VPN encrypts the traffic between your phone and the VPN server and hides your IP address from the sites you visit, like a secure proxy for your whole phone.
+
+WHY OPENLANE VPN
+• One-tap VPN connect, with a clear status that shows when you're protected
+• VPN servers in multiple countries, with live ping so you can pick the fastest
+• Favourites and search to find a country quickly
+• Built-in VPN speed test: check ping, download and upload, on or off the VPN
+• DNS changer: Cloudflare 1.1.1.1, Google 8.8.8.8, Quad9, AdGuard, OpenDNS or your own DNS server
+• DNS-only mode: private, faster lookups when you don't need a full VPN
+• Kill switch with Always-on VPN (Android): traffic stops if the VPN drops
+• Auto-connect: protected as soon as you open the app
+• OpenVPN over UDP or TCP
+• Clean, native design with light and dark modes
+
+PUBLIC WI-FI SECURITY
+Hotspots in cafés, hotels and airports are shared with strangers. With Openlane VPN on, they see only encrypted traffic going to the VPN server.
+
+HIDE YOUR IP ADDRESS
+Websites and apps see the VPN server's IP address instead of yours.
+
+NO ACCOUNT, NO ADS
+No sign-up, no email, no advertising and no analytics in the app.
+
+PRIVACY
+Openlane VPN currently connects through the volunteer-run VPN Gate network. Read exactly what the app connects to and why: https://rohinmaharjan.com.np/openlane/privacy.html

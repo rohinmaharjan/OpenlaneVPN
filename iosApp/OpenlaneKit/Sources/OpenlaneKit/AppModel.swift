@@ -18,6 +18,23 @@ public final class AppModel {
 
     public private(set) var servers: [Server] = []
     public private(set) var loading = false
+
+    /// Turns true once, after the third successful connect: the UI then asks the App Store for a rating.
+    public private(set) var askForReview = false
+    public func reviewRequested() { askForReview = false }
+    @ObservationIgnored private var wasConnected = false
+    /// Successful connects before the app asks for a rating (once).
+    public static let reviewAfterConnects = 3
+
+    private func countConnect() {
+        guard store.string("reviewAsked") == nil else { return }
+        let n = (store.string("connects").flatMap { Int($0) } ?? 0) + 1
+        store.set("connects", String(n))
+        if n >= Self.reviewAfterConnects {
+            store.set("reviewAsked", "1")
+            askForReview = true
+        }
+    }
     public private(set) var loadError: String?
     /// Our own measured latency per server id.
     public var measured: [String: Int] = [:]
@@ -217,6 +234,9 @@ public final class AppModel {
     }
 
     private func stateChanged(_ s: VpnState) {
+        let connected = if case .connected = s { true } else { false }
+        if connected && !wasConnected { countConnect() }
+        wasConnected = connected
         switch s {
         case .failed:
             if let attempting { failing.insert(attempting.id) }

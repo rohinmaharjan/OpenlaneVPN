@@ -72,6 +72,7 @@ Backups: **Calmway VPN**, **Quietroute VPN**.
   `proxy,dns,changer,speed,test,hide,ip,security,hotspot,kill,switch,travel,streaming,usa,uk,japan` (95 characters)
   - Apple combines words across the name, subtitle and keyword field, so `speed`+`test` also matches "vpn speed test", `dns`+`changer` matches "dns changer", and `japan` matches "vpn japan".
   - Left out: `vpn`, `fast`, `private` (already in the name), `wifi`, `secure` (in the subtitle), `shield` (Hotspot Shield is a competitor's brand), `wireguard` (the app uses OpenVPN today), and `free` (only once it's true).
+- Privacy policy: https://rohinmaharjan.com.np/openlane/privacy.html, landing page: https://rohinmaharjan.com.np/openlane/
 - Promotional text: `Private browsing in one tap. Pick from servers worldwide and see each one's latency before you connect.`
 
 **Google Play**
@@ -79,26 +80,7 @@ Backups: **Calmway VPN**, **Quietroute VPN**.
 - Short description (80): `Fast, private VPN with DNS changer and speed test. One tap secures public Wi-Fi.`
 - Google Play has no keyword field: it reads the title, short description and long description, so the long description should naturally repeat "VPN", "proxy", "DNS changer", "speed test", "hide IP" and "kill switch".
 
-**Long description (both stores)**
-
-> Openlane VPN keeps your connection private with one tap.
->
-> Connect on café, airport and hotel Wi-Fi without worrying about who else is on the network. Openlane encrypts the traffic between your phone and our servers and hides your IP address from the sites you visit.
->
-> WHY OPENLANE
-> • One-tap connect, with a clear status that shows when you're protected
-> • Servers in multiple countries, with live latency so you can pick the fastest
-> • Favourites and search to find a country quickly
-> • Kill switch: stops traffic if the VPN drops
-> • DNS-only mode: private, faster lookups when you don't need a full VPN
-> • Choose your DNS: Cloudflare, Google, Quad9, AdGuard, OpenDNS or your own
-> • Built-in speed test: check ping, download and upload through your connection
-> • Auto-connect: protected as soon as you open the app
-> • OpenVPN over UDP or TCP
-> • Clean design with light and dark modes
->
-> PRIVACY
-> We don't sell your data. See our privacy policy for exactly what we keep and why.
+**Long description (both stores):** see `fastlane/metadata/en-US/description.txt` (the same text is in `fastlane/metadata/android/en-US/full_description.txt`). It repeats the terms Google Play ranks on: VPN, proxy, hide IP, DNS changer, speed test, kill switch, public Wi-Fi.
 
 Only add "no-logs", "unlimited" or "free" once they are true and you can stand behind them; reviewers and users check.
 

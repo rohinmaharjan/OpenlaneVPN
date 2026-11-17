@@ -105,4 +105,18 @@ class FallbackTest {
         engine.fail()
         assertEquals(listOf("c"), engine.tried)
     }
+
+    @Test
+    fun asksForARatingOnceAfterTheThirdConnect() = runTest(UnconfinedTestDispatcher()) {
+        val (model, engine) = setup(backgroundScope)
+        repeat(REVIEW_AFTER_CONNECTS - 1) {
+            model.toggleConnection(); engine.succeed(); model.toggleConnection()
+        }
+        assertEquals(false, model.askForReview)
+        model.toggleConnection(); engine.succeed()
+        assertEquals(true, model.askForReview)
+        model.reviewRequested()
+        model.toggleConnection(); model.toggleConnection(); engine.succeed()
+        assertEquals(false, model.askForReview) // never twice
+    }
 }

@@ -6,6 +6,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
+import com.google.android.play.core.review.ReviewManagerFactory
+import com.google.android.play.core.ktx.launchReview
+import com.google.android.play.core.ktx.requestReview
+import kotlinx.coroutines.delay
 import com.openlane.vpn.ui.OpenlaneRoot
 
 class MainActivity : ComponentActivity() {
@@ -25,7 +30,21 @@ class MainActivity : ComponentActivity() {
             onPermission = done
             vpnPermission.launch(intent)
         }
-        setContent { OpenlaneRoot(viewModel.model) }
+        setContent {
+            val model = viewModel.model
+            if (model.askForReview) {
+                LaunchedEffect(Unit) {
+                    model.reviewRequested()
+                    delay(2_000) // let "Protected" show first
+                    // Google Play decides whether the dialog actually appears; outside Play it does nothing.
+                    runCatching {
+                        val manager = ReviewManagerFactory.create(this@MainActivity)
+                        manager.launchReview(this@MainActivity, manager.requestReview())
+                    }
+                }
+            }
+            OpenlaneRoot(model)
+        }
     }
 
     override fun onDestroy() {

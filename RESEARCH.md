@@ -68,13 +68,16 @@ Backups: **Calmway VPN**, **Quietroute VPN**.
 **App Store**
 - Name (30 characters): `Openlane VPN: Fast & Private`
 - Subtitle (30): `Secure Wi-Fi, one-tap connect`
-- Keywords (100, no spaces after commas, and no words that are already in the name):
-  `proxy,wifi,security,ip,hide,shield,hotspot,wireguard,kill,switch,travel,streaming,safe,fastest` (94 characters)
+- Keywords (100, no spaces after commas, and no words already in the name or subtitle, which Apple indexes too):
+  `proxy,dns,changer,speed,test,hide,ip,security,hotspot,kill,switch,travel,streaming,usa,uk,japan` (95 characters)
+  - Apple combines words across the name, subtitle and keyword field, so `speed`+`test` also matches "vpn speed test", `dns`+`changer` matches "dns changer", and `japan` matches "vpn japan".
+  - Left out: `vpn`, `fast`, `private` (already in the name), `wifi`, `secure` (in the subtitle), `shield` (Hotspot Shield is a competitor's brand), `wireguard` (the app uses OpenVPN today), and `free` (only once it's true).
 - Promotional text: `Private browsing in one tap. Pick from servers worldwide and see each one's latency before you connect.`
 
 **Google Play**
 - Title (30): `Openlane VPN - Fast & Private`
-- Short description (80): `Private, fast VPN. One tap to secure public Wi-Fi and hide your IP address.`
+- Short description (80): `Fast, private VPN with DNS changer and speed test. One tap secures public Wi-Fi.`
+- Google Play has no keyword field: it reads the title, short description and long description, so the long description should naturally repeat "VPN", "proxy", "DNS changer", "speed test", "hide IP" and "kill switch".
 
 **Long description (both stores)**
 
@@ -90,18 +93,24 @@ Backups: **Calmway VPN**, **Quietroute VPN**.
 > • DNS-only mode: private, faster lookups when you don't need a full VPN
 > • Choose your DNS: Cloudflare, Google, Quad9, AdGuard, OpenDNS or your own
 > • Built-in speed test: check ping, download and upload through your connection
-> • Auto-connect on untrusted Wi-Fi
-> • WireGuard® and OpenVPN protocols
+> • Auto-connect: protected as soon as you open the app
+> • OpenVPN over UDP or TCP
 > • Clean design with light and dark modes
 >
 > PRIVACY
 > We don't sell your data. See our privacy policy for exactly what we keep and why.
->
-> WireGuard is a registered trademark of Jason A. Donenfeld.
 
 Only add "no-logs", "unlimited" or "free" once they are true and you can stand behind them; reviewers and users check.
 
-**Keyword groups to track:** vpn speed test, private dns, dns changer, free vpn, fast vpn, secure vpn, vpn proxy, wifi security, hide ip, vpn for travel, vpn for streaming, kill switch vpn, and country searches (vpn usa, vpn uk, vpn japan). Check real search volumes in AppTweak, Sensor Tower or Mobile Action before the final keyword set; public data is thin and mostly brand names (nord vpn, norton vpn).
+**Keyword strategy:** "vpn" on its own is the most searched term by far (roughly 6 million searches a month worldwide by one tool's estimate; "virtual private network" gets about 673,000 a month in the US), followed in practice by "free vpn" and brand names (nordvpn, norton vpn). Those head terms are owned by large brands: about 229 apps compete for "VPN" in the US App Store. Keep "VPN" in the app name for relevance, but aim to rank on mid-volume phrases where a new app can reach the first page.
+
+**Keyword groups to track**, most promising first:
+1. Features most VPN apps don't have: vpn speed test, dns changer, private dns.
+2. Use cases: vpn proxy, hide ip, wifi security, hotspot vpn, kill switch vpn, vpn for travel, vpn for streaming.
+3. Countries matching the server list: vpn japan, vpn usa, vpn uk.
+4. Head terms, tracked but not targeted: vpn, fast vpn, secure vpn, free vpn.
+
+Check real volumes with Apple Search Ads keyword popularity, AppTweak or Sensor Tower before finalising, and revisit the keyword field after the first month of ranking data. Public volume figures are thin and mostly from vendor marketing ([RankHero](https://www.rankhero.com/keywords/vpn), [seodata.dev](https://www.seodata.dev/keyword/who-should-use-vpn), [FoxData](https://foxdata.com/en/blogs/productivity-app-aso-playbook-how-vpn-utility-ai-tool-apps-win-organic-downloads-in-2026/)).
 
 ## Sources
 - [Cybernews: which countries use VPNs the most (2025)](https://cybernews.com/best-vpn/vpn-usage-by-country/)

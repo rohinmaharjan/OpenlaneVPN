@@ -73,9 +73,17 @@ In the simulator, `DemoVpnEngine` checks the server or resolver answers and goes
    - The App Store only accepts VPN apps from an **organization** developer account (guideline 5.4).
 
 ## Build
-The Android build compiles OpenVPN from source, which needs Android NDK 30.0.14904198, CMake 3.22.1 and SWIG (`brew install swig`). The engine source is in `third_party/ics-openvpn` with its submodules (`git clone --recursive https://github.com/schwabe/ics-openvpn.git`). The `openvpn` module builds it as a library and leaves out the parts Openlane doesn't use: the engine's own screens, its API for other apps, and the OpenVPN 3 core.
+Clone with the submodules, which bring in the OpenVPN engine and its own submodules:
 
-The iOS build uses `third_party/tunnelkit` as a local Swift package (cloned from `https://github.com/eduvpn/tunnelkit`). Openlane changed three things in it: it pins OpenSSL 3.5.606 (the pinned 3.5.601 download is gone), drops the WireGuard parts, and routes IPv6 into the tunnel when the server has none (`OpenVPNAdapter.swift`, marked "Openlane"). That OpenSSL build has no Intel simulator slice, so build for an Apple-silicon simulator or a device, not "Any iOS Simulator".
+```bash
+git clone --recursive git@github.com:rohinmaharjan/OpenlaneVPN.git
+# or, in a copy cloned without them:
+git submodule update --init --recursive
+```
+
+The Android build compiles OpenVPN from source, which needs Android NDK 30.0.14904198, CMake 3.22.1 and SWIG (`brew install swig`). The engine source is `third_party/ics-openvpn`, a submodule of `https://github.com/schwabe/ics-openvpn`. The `openvpn` module builds it as a library and leaves out the parts Openlane doesn't use: the engine's own screens, its API for other apps, and the OpenVPN 3 core.
+
+The iOS build uses `third_party/tunnelkit` as a local Swift package: `https://github.com/eduvpn/tunnelkit` at `bbf6d7d`, kept in this repo rather than as a submodule because of Openlane's changes. Openlane changed three things in it: it pins OpenSSL 3.5.606 (the pinned 3.5.601 download is gone), drops the WireGuard parts, and routes IPv6 into the tunnel when the server has none (`OpenVPNAdapter.swift`, marked "Openlane"). That OpenSSL build has no Intel simulator slice, so build for an Apple-silicon simulator or a device, not "Any iOS Simulator".
 
 The debug APK is about 96 MB (unshrunk code, three CPU types). A release build with R8 and only `arm64-v8a`/`armeabi-v7a` will be much smaller.
 

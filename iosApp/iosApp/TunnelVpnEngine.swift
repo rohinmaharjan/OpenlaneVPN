@@ -1,0 +1,330 @@
+import Foundation
+import NetworkExtension
+import OpenlaneKit
+import TunnelKitOpenVPNCore
+import TunnelKitOpenVPNManager
+
+/// The real tunnel: drives the Packet Tunnel extension (OpenlaneTunnel) through NetworkExtension.
+/// Full VPN runs OpenVPN with TunnelKit; DNS only runs the extension's own resolver forwarding.
+@MainActor @Observable
+final class TunnelVpnEngine: VpnEngine {
+    static let appGroup = "group.com.eynoratech.openlanevpn"
+    static let extensionId = "com.eynoratech.openlanevpn.tunnel"
+
+    private(set) var state: VpnState = .disconnected
+    private(set) var traffic = Traffic()
+    @ObservationIgnored var onStateChange: ((VpnState) -> Void)?
+
+    @ObservationIgnored private var manager: NETunnelProviderManager?
+    @ObservationIgnored private let defaults = UserDefaults(suiteName: TunnelVpnEngine.appGroup)
+    /// Set while switching: start this once the running tunnel is down.
+    @ObservationIgnored private var pendingStart: ((NETunnelProviderManager) -> Void)?
+
+    @ObservationIgnored private var dnsMode = false
+    @ObservationIgnored private var current: Server?
+    @ObservationIgnored private var currentDns = DnsChoice.auto
+    @ObservationIgnored private var currentProtocol: VpnProtocol?
+    @ObservationIgnored private var killSwitch = false
+    @ObservationIgnored private var userStopped = false
+    @ObservationIgnored private var wasConnected = false
+    /// The tunnel has reported this attempt starting; until then a "disconnected" is the previous tunnel stopping.
+    @ObservationIgnored private var attemptStarted = false
+    @ObservationIgnored private var timeout: Task<Void, Never>?
+    @ObservationIgnored private var counter: Task<Void, Never>?
+
+    init() {
+        NotificationCenter.default.addObserver(forName: .NEVPNStatusDidChange, object: nil, queue: .main) { [weak self] note in
+            guard let connection = note.object as? NEVPNConnection else { return }
+            MainActor.assumeIsolated {
+                guard let self, self.isOurs(connection.manager) else { return }
+                self.statusChanged(connection.status)
+            }
+        }
+        // Pick up a tunnel that was already running when the app opened.
+        Task {
+            guard let m = try? await loadManager(), m.connection.status != .invalid else { return }
+            statusChanged(m.connection.status)
+        }
+    }
+
+    private func emit(_ s: VpnState) {
+        state = s
+        onStateChange?(s)
+    }
+
+    // MARK: VpnEngine
+
+    func setKillSwitch(_ on: Bool) {
+        killSwitch = on
+        // Turned off while blocked: stop holding the traffic.
+        if !on, case .blocked = state { disconnect() }
+    }
+
+    func connect(_ server: Server, protocol: VpnProtocol, dns: DnsChoice) {
+        guard let config = server.openVpnConfig, !config.isEmpty else {
+            emit(.failed("This server has no OpenVPN settings. Pick another one."))
+            return
+        }
+        dnsMode = false
+        current = server; currentDns = dns
+        userStopped = false; wasConnected = false; attemptStarted = false
+        currentProtocol = config.contains("proto tcp") ? .openVpnTcp : .openVpnUdp
+        traffic = Traffic()
+        emit(.connecting(server: server, step: "Reaching server"))
+
+        let proto: NETunnelProviderProtocol
+        do {
+            var builder = try OpenVPN.ConfigurationParser.parsed(fromContents: Self.debugFailOnce(config)).configuration.builder()
+            let servers = [dns.primary, dns.secondary].compactMap { $0 }
+            if !servers.isEmpty { builder.dnsServers = servers }
+            // Everything goes through the VPN; with no IPv6 from the server, IPv6 is routed in and dropped.
+            builder.routingPolicies = [.IPv4, .IPv6]
+            var provider = OpenVPN.ProviderConfiguration("Openlane · \(server.country)", appGroup: Self.appGroup, configuration: builder.build())
+            provider.masksPrivateData = true
+            proto = try provider.asTunnelProtocol(withBundleIdentifier: Self.extensionId, extra: nil)
+        } catch {
+            emit(.failed("Couldn't read this server's settings. Pick another one."))
+            return
+        }
+        proto.providerConfiguration?["openlane.mode"] = "vpn"
+        // The kill switch: iOS itself sends nothing outside the tunnel, even while it reconnects.
+        proto.includeAllNetworks = killSwitch
+        proto.excludeLocalNetworks = true
+        save(proto, onDemand: killSwitch)
+
+        timeout?.cancel()
+        timeout = Task {
+            try? await Task.sleep(for: .seconds(30))
+            guard !Task.isCancelled, case .connecting = state, !wasConnected else { return }
+            emit(.failed("\(server.country) server didn't answer. Try another one."))
+            stopTunnel()
+        }
+    }
+
+    func connectDnsOnly(_ dns: DnsChoice) {
+        guard let primary = dns.primary else { emit(.failed("Pick a DNS server first.")); return }
+        let switching = dnsMode
+        dnsMode = true
+        currentDns = dns
+        userStopped = false
+        timeout?.cancel()
+
+        var cfg: [String: Any] = ["openlane.mode": "dns", "openlane.dns.id": dns.id,
+                                  "openlane.dns.primary": primary, "openlane.dns.encrypted": dns.id != "custom"]
+        if let secondary = dns.secondary { cfg["openlane.dns.secondary"] = secondary }
+
+        // Already on in DNS only: tell the running tunnel to switch resolver without dropping.
+        if switching, case let .connected(_, since, _, _) = state, let m = manager,
+           m.connection.status == .connected, let session = m.connection as? NETunnelProviderSession,
+           let data = try? JSONSerialization.data(withJSONObject: cfg) {
+            try? session.sendProviderMessage(data) { _ in }
+            (m.protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration = cfg
+            m.saveToPreferences { _ in }
+            emit(.connected(server: nil, since: since, protocol: nil, dns: dns))
+            return
+        }
+        wasConnected = false; attemptStarted = false; current = nil
+        traffic = Traffic(lookups: 0)
+        emit(.connecting(server: nil, step: "Turning on \(dns.name) DNS"))
+
+        let proto = NETunnelProviderProtocol()
+        proto.providerBundleIdentifier = Self.extensionId
+        proto.serverAddress = "DNS only"
+        proto.providerConfiguration = cfg
+        save(proto, onDemand: false)
+    }
+
+    func disconnect() {
+        userStopped = true
+        timeout?.cancel()
+        guard state != .disconnected else { return }
+        emit(.disconnecting)
+        stopTunnel()
+    }
+
+    // MARK: Status
+
+    private func statusChanged(_ status: NEVPNStatus) {
+        if status == .disconnected, let start = pendingStart, let m = manager {
+            pendingStart = nil
+            start(m)
+            return
+        }
+        if [.connecting, .connected, .reasserting].contains(status) { attemptStarted = true }
+        switch status {
+        case .connecting:
+            if wasConnected && !dnsMode && killSwitch {
+                // iOS restarting the tunnel (kill switch rule) after it was up: traffic is held.
+                emit(.blocked(server: current))
+            } else if state == .disconnected || isConnected {
+                emit(.connecting(server: current, step: "Reaching server"))
+            }
+        case .connected:
+            timeout?.cancel()
+            wasConnected = true
+            if !isConnected {
+                if state == .disconnected { resume() }
+                emit(.connected(server: dnsMode ? nil : current, since: manager?.connection.connectedDate ?? .now,
+                                protocol: dnsMode ? nil : currentProtocol, dns: currentDns))
+            }
+            countTraffic()
+        case .reasserting:
+            if !dnsMode { emit(killSwitch ? .blocked(server: current) : .connecting(server: current, step: "Reconnecting")) }
+        case .disconnecting:
+            if userStopped { emit(.disconnecting) }
+        case .disconnected, .invalid:
+            if case .connecting = state, !attemptStarted, !userStopped { return }
+            counter?.cancel()
+            timeout?.cancel()
+            if userStopped || state == .disconnecting {
+                emit(.disconnected)
+            } else if case .connecting = state, !wasConnected {
+                emit(.failed(failure()))
+            } else if isConnected || isBlocked {
+                emit(.disconnected)
+            }
+            wasConnected = false
+        @unknown default:
+            break
+        }
+    }
+
+    private var isConnected: Bool { if case .connected = state { true } else { false } }
+    private var isBlocked: Bool { if case .blocked = state { true } else { false } }
+
+    /// The app opened while the tunnel was already running: work out which mode it's in.
+    private func resume() {
+        guard let cfg = (manager?.protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration else { return }
+        dnsMode = (cfg["openlane.mode"] as? String) == "dns"
+        if dnsMode, let id = cfg["openlane.dns.id"] as? String {
+            currentDns = DnsChoice.providers.first { $0.id == id }
+                ?? (cfg["openlane.dns.primary"] as? String).map(DnsChoice.custom) ?? currentDns
+        }
+    }
+
+    private func failure() -> String {
+        if dnsMode { return "Couldn't turn on DNS only. Try again." }
+        switch defaults?.string(forKey: "OpenVPN.LastError") {
+        case "authentication":
+            return "The server refused the login. Pick another one."
+        case "tlsInitialization", "tlsServerVerification", "tlsHandshake", "encryptionInitialization":
+            return "Couldn't set up encryption with this server. Pick another one."
+        case "serverCompression", "lzo":
+            return "This server uses settings Openlane doesn't support. Pick another one."
+        default:
+            return "\(current?.country ?? "The") server didn't answer. Try another one."
+        }
+    }
+
+    private func countTraffic() {
+        counter?.cancel()
+        counter = Task {
+            while !Task.isCancelled {
+                let key = dnsMode ? "Openlane.DnsCount" : "OpenVPN.DataCount"
+                let counts = (defaults?.array(forKey: key) as? [NSNumber])?.map(\.int64Value) ?? []
+                traffic = Traffic(
+                    downBytes: counts.count >= 2 ? counts[0] : 0,
+                    upBytes: counts.count >= 2 ? counts[1] : 0,
+                    lookups: dnsMode ? (counts.count == 3 ? counts[2] : 0) : nil
+                )
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    // MARK: NetworkExtension
+
+    private func isOurs(_ m: NEVPNManager?) -> Bool {
+        (m?.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier == Self.extensionId
+    }
+
+    private func loadManager() async throws -> NETunnelProviderManager {
+        let all = try await NETunnelProviderManager.loadAllFromPreferences()
+        let m = all.first { isOurs($0) } ?? manager ?? NETunnelProviderManager()
+        manager = m
+        return m
+    }
+
+    private func save(_ proto: NETunnelProviderProtocol, onDemand: Bool) {
+        Task {
+            do {
+                let m = try await loadManager()
+                m.protocolConfiguration = proto
+                m.localizedDescription = "Openlane"
+                m.isEnabled = true
+                if onDemand {
+                    let rule = NEOnDemandRuleConnect()
+                    rule.interfaceTypeMatch = .any
+                    m.onDemandRules = [rule]
+                    m.isOnDemandEnabled = true
+                } else {
+                    m.onDemandRules = nil
+                    m.isOnDemandEnabled = false
+                }
+                try await m.saveToPreferences()
+                // Reload after saving, or the first start fails.
+                try await m.loadFromPreferences()
+                startOrRestart(m)
+            } catch let error as NSError {
+                timeout?.cancel()
+                let denied = error.domain == NEVPNErrorDomain && error.code == NEVPNError.configurationReadWriteFailed.rawValue
+                emit(.failed(denied
+                    ? "Openlane needs permission to add a VPN configuration."
+                    : "Couldn't save the VPN settings: \(error.localizedDescription)"))
+            }
+        }
+    }
+
+    private func startOrRestart(_ m: NETunnelProviderManager) {
+        let start: (NETunnelProviderManager) -> Void = { [weak self] m in
+            guard let self else { return }
+            for key in ["OpenVPN.LastError", "OpenVPN.DataCount", "Openlane.DnsCount"] { defaults?.removeObject(forKey: key) }
+            do {
+                try m.connection.startVPNTunnel()
+            } catch {
+                if [.disconnected, .invalid].contains(m.connection.status) {
+                    timeout?.cancel()
+                    emit(.failed("Couldn't start the VPN: \(error.localizedDescription)"))
+                }
+            }
+        }
+        switch m.connection.status {
+        case .disconnected, .invalid:
+            start(m)
+        default:
+            // Switching server or mode: stop the running tunnel first, start once it's down.
+            pendingStart = start
+            m.connection.stopVPNTunnel()
+        }
+    }
+
+    private func stopTunnel() {
+        pendingStart = nil
+        Task {
+            guard let m = try? await loadManager() else { return }
+            if m.isOnDemandEnabled {
+                // Otherwise iOS would bring the tunnel straight back.
+                m.isOnDemandEnabled = false
+                try? await m.saveToPreferences()
+            }
+            m.connection.stopVPNTunnel()
+        }
+    }
+
+    /// Debug builds only, for testing the server fallback: while `Documents/debug-fail-next` exists,
+    /// one connection goes to 192.0.2.1 (an address that never answers) and the file is removed.
+    private static func debugFailOnce(_ config: String) -> String {
+        #if DEBUG
+        guard (try? FileManager.default.removeItem(at: URL.documentsDirectory.appending(path: "debug-fail-next"))) != nil
+        else { return config }
+        return config.components(separatedBy: "\n").map { line in
+            var parts = line.trimmingCharacters(in: .whitespaces).components(separatedBy: " ")
+            guard parts.count >= 2, parts[0] == "remote" else { return line }
+            parts[1] = "192.0.2.1"
+            return parts.joined(separator: " ")
+        }.joined(separator: "\n")
+        #else
+        return config
+        #endif
+    }
+}

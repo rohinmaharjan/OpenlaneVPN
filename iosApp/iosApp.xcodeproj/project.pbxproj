@@ -7,7 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		AA00000000000000000000B3 /* TunnelController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000F6 /* TunnelController.swift */; };
+		AA00000000000000000000B3 /* TunnelVpnEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000F6 /* TunnelVpnEngine.swift */; };
 		AA00000000000000000000B4 /* TunnelKitOpenVPN in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000D1 /* TunnelKitOpenVPN */; };
 		AA00000000000000000000B5 /* OpenlaneTunnel.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000F7 /* OpenlaneTunnel.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AA00000000000000000000B6 /* PacketTunnelProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000F8 /* PacketTunnelProvider.swift */; };
@@ -15,23 +15,36 @@
 		AA00000000000000000000B8 /* TunnelKitOpenVPNAppExtension in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000D2 /* TunnelKitOpenVPNAppExtension */; };
 		AA00000000000000000000B9 /* NetworkExtension.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000FC /* NetworkExtension.framework */; };
 		AA0000000000000000000BB0 /* NetworkExtension.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000FC /* NetworkExtension.framework */; };
-		AA00000000000000000000B1 /* iOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000F1 /* iOSApp.swift */; };
-		AA00000000000000000000B2 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000F2 /* ContentView.swift */; };
+		AA00000000000000000000B1 /* OpenlaneApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000F1 /* OpenlaneApp.swift */; };
+		AA00000000000000000001B0 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001F0 /* RootView.swift */; };
+		AA00000000000000000001B1 /* Common.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001F1 /* Common.swift */; };
+		AA00000000000000000001B2 /* ConnectView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001F2 /* ConnectView.swift */; };
+		AA00000000000000000001B3 /* LocationsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001F3 /* LocationsView.swift */; };
+		AA00000000000000000001B4 /* SpeedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001F4 /* SpeedView.swift */; };
+		AA00000000000000000001B5 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001F5 /* SettingsView.swift */; };
+		AA00000000000000000001B6 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001F6 /* OnboardingView.swift */; };
+		AA00000000000000000001BK /* OpenlaneKit in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000D3 /* OpenlaneKit */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		AA00000000000000000000F6 /* TunnelController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TunnelController.swift; sourceTree = "<group>"; };
+		AA00000000000000000000F6 /* TunnelVpnEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TunnelVpnEngine.swift; sourceTree = "<group>"; };
 		AA00000000000000000000F7 /* OpenlaneTunnel.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = OpenlaneTunnel.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA00000000000000000000F8 /* PacketTunnelProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PacketTunnelProvider.swift; sourceTree = "<group>"; };
 		AA00000000000000000000F9 /* DnsTunnel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DnsTunnel.swift; sourceTree = "<group>"; };
 		AA00000000000000000000FA /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AA00000000000000000000FB /* OpenlaneTunnel.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = OpenlaneTunnel.entitlements; sourceTree = "<group>"; };
 		AA00000000000000000000FC /* NetworkExtension.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = NetworkExtension.framework; path = System/Library/Frameworks/NetworkExtension.framework; sourceTree = SDKROOT; };
-		AA00000000000000000000F1 /* iOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOSApp.swift; sourceTree = "<group>"; };
-		AA00000000000000000000F2 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		AA00000000000000000000F1 /* OpenlaneApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenlaneApp.swift; sourceTree = "<group>"; };
 		AA00000000000000000000F3 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AA00000000000000000000F4 /* iosApp.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = iosApp.entitlements; sourceTree = "<group>"; };
 		AA00000000000000000000F5 /* iosApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = iosApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA00000000000000000001F0 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		AA00000000000000000001F1 /* Common.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common.swift; sourceTree = "<group>"; };
+		AA00000000000000000001F2 /* ConnectView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectView.swift; sourceTree = "<group>"; };
+		AA00000000000000000001F3 /* LocationsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationsView.swift; sourceTree = "<group>"; };
+		AA00000000000000000001F4 /* SpeedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeedView.swift; sourceTree = "<group>"; };
+		AA00000000000000000001F5 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		AA00000000000000000001F6 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -40,6 +53,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				AA00000000000000000000B4 /* TunnelKitOpenVPN in Frameworks */,
+				AA00000000000000000001BK /* OpenlaneKit in Frameworks */,
 				AA0000000000000000000BB0 /* NetworkExtension.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -101,9 +115,15 @@
 		AA00000000000000000000G2 /* iosApp */ = {
 			isa = PBXGroup;
 			children = (
-				AA00000000000000000000F1 /* iOSApp.swift */,
-				AA00000000000000000000F2 /* ContentView.swift */,
-				AA00000000000000000000F6 /* TunnelController.swift */,
+				AA00000000000000000000F1 /* OpenlaneApp.swift */,
+				AA00000000000000000001F0 /* RootView.swift */,
+				AA00000000000000000001F1 /* Common.swift */,
+				AA00000000000000000001F2 /* ConnectView.swift */,
+				AA00000000000000000001F3 /* LocationsView.swift */,
+				AA00000000000000000001F4 /* SpeedView.swift */,
+				AA00000000000000000001F5 /* SettingsView.swift */,
+				AA00000000000000000001F6 /* OnboardingView.swift */,
+				AA00000000000000000000F6 /* TunnelVpnEngine.swift */,
 				AA00000000000000000000F3 /* Info.plist */,
 				AA00000000000000000000F4 /* iosApp.entitlements */,
 			);
@@ -145,7 +165,6 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = AA00000000000000000000L2 /* Build configuration list for PBXNativeTarget "iosApp" */;
 			buildPhases = (
-				AA00000000000000000000P1 /* Compile Kotlin Framework */,
 				AA00000000000000000000P2 /* Sources */,
 				AA00000000000000000000P3 /* Frameworks */,
 				AA00000000000000000000P4 /* Resources */,
@@ -159,6 +178,7 @@
 			name = iosApp;
 			packageProductDependencies = (
 				AA00000000000000000000D1 /* TunnelKitOpenVPN */,
+				AA00000000000000000000D3 /* OpenlaneKit */,
 			);
 			productName = iosApp;
 			productReference = AA00000000000000000000F5 /* iosApp.app */;
@@ -204,6 +224,7 @@
 			mainGroup = AA00000000000000000000G1;
 			packageReferences = (
 				AA00000000000000000000K1 /* XCLocalSwiftPackageReference "../third_party/tunnelkit" */,
+				AA00000000000000000000K2 /* XCLocalSwiftPackageReference "OpenlaneKit" */,
 			);
 			productRefGroup = AA00000000000000000000G3 /* Products */;
 			projectDirPath = "";
@@ -225,35 +246,21 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
-/* Begin PBXShellScriptBuildPhase section */
-		AA00000000000000000000P1 /* Compile Kotlin Framework */ = {
-			isa = PBXShellScriptBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-			);
-			name = "Compile Kotlin Framework";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "if [ \"YES\" = \"$OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED\" ]; then\n  echo \"Skipping Gradle build task invocation due to OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED environment variable set to \\\"YES\\\"\"\n  exit 0\nfi\n# Xcode doesn't inherit your shell's JAVA_HOME; fall back to Android Studio's bundled JDK.\nexport JAVA_HOME=\"${JAVA_HOME:-/Applications/Android Studio.app/Contents/jbr/Contents/Home}\"\ncd \"$SRCROOT/..\"\n./gradlew :composeApp:embedAndSignAppleFrameworkForXcode\n";
-		};
-/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		AA00000000000000000000P2 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				AA00000000000000000000B1 /* iOSApp.swift in Sources */,
-				AA00000000000000000000B2 /* ContentView.swift in Sources */,
-				AA00000000000000000000B3 /* TunnelController.swift in Sources */,
+				AA00000000000000000000B1 /* OpenlaneApp.swift in Sources */,
+				AA00000000000000000001B0 /* RootView.swift in Sources */,
+				AA00000000000000000001B1 /* Common.swift in Sources */,
+				AA00000000000000000001B2 /* ConnectView.swift in Sources */,
+				AA00000000000000000001B3 /* LocationsView.swift in Sources */,
+				AA00000000000000000001B4 /* SpeedView.swift in Sources */,
+				AA00000000000000000001B5 /* SettingsView.swift in Sources */,
+				AA00000000000000000001B6 /* OnboardingView.swift in Sources */,
+				AA00000000000000000000B3 /* TunnelVpnEngine.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -286,7 +293,7 @@
 					"DEBUG=1",
 					"$(inherited)",
 				);
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
@@ -306,7 +313,7 @@
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
@@ -321,19 +328,10 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 2Y69DCQACD;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
-				FRAMEWORK_SEARCH_PATHS = (
-					"$(inherited)",
-					"$(SRCROOT)/../composeApp/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)",
-				);
 				INFOPLIST_FILE = iosApp/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
-				);
-				OTHER_LDFLAGS = (
-					"$(inherited)",
-					"-framework",
-					ComposeApp,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.eynoratech.openlanevpn;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -349,19 +347,10 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 2Y69DCQACD;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
-				FRAMEWORK_SEARCH_PATHS = (
-					"$(inherited)",
-					"$(SRCROOT)/../composeApp/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)",
-				);
 				INFOPLIST_FILE = iosApp/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
-				);
-				OTHER_LDFLAGS = (
-					"$(inherited)",
-					"-framework",
-					ComposeApp,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.eynoratech.openlanevpn;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -447,6 +436,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../third_party/tunnelkit;
 		};
+		AA00000000000000000000K2 /* XCLocalSwiftPackageReference "OpenlaneKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = OpenlaneKit;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -457,6 +450,10 @@
 		AA00000000000000000000D2 /* TunnelKitOpenVPNAppExtension */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = TunnelKitOpenVPNAppExtension;
+		};
+		AA00000000000000000000D3 /* OpenlaneKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = OpenlaneKit;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

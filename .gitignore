@@ -10,3 +10,10 @@ DerivedData/
 # OpenVPN engine source (clone with --recursive, see README)
 third_party/ics-openvpn/main/build/
 third_party/*.log
+
+# Swift package build output
+.build/
+.swiftpm/
+
+# NDK build output
+openvpn/.cxx/

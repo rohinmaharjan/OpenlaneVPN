@@ -1,0 +1,239 @@
+package com.openlane.vpn.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.AutoMode
+import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PlayCircleOutline
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.openlane.vpn.AppModel
+import com.openlane.vpn.model.DnsChoice
+import com.openlane.vpn.model.ThemeMode
+import com.openlane.vpn.model.VpnProtocol
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(model: AppModel) {
+    var showProtocols by rememberSaveable { mutableStateOf(false) }
+    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+
+    Scaffold(
+        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+        contentWindowInsets = WindowInsets(0),
+        topBar = { LargeTopAppBar(title = { Text("Settings") }, scrollBehavior = scroll) },
+    ) { pad ->
+        LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(bottom = 24.dp)) {
+            section("Connection")
+            item {
+                SwitchItem(Icons.Rounded.AutoMode, "Auto-connect", "Connect when the app opens", model.autoConnect, model::updateAutoConnect)
+                SwitchItem(Icons.Rounded.Shield, "Kill switch", "Block internet if the VPN drops", model.killSwitch, model::updateKillSwitch)
+                model.engine.openSystemVpnSettings?.let { open ->
+                    NavItem(Icons.AutoMirrored.Rounded.OpenInNew, "Always-on VPN", "Android VPN settings", onClick = open)
+                }
+                NavItem(Icons.Rounded.SwapHoriz, "Protocol", model.protocol.label) { showProtocols = true }
+            }
+
+            section("DNS")
+            for (d in model.dnsChoices) {
+                item(key = "dns:${d.id}") {
+                    val selected = d.id == model.dnsSelection.id
+                    ListItem(
+                        headlineContent = { Text(d.name) },
+                        supportingContent = {
+                            Text(
+                                when {
+                                    d == DnsChoice.AUTO -> "Fastest right now: ${model.fastestDns.name}"
+                                    d.secondary != null -> "${d.primary} · ${d.detail}"
+                                    else -> d.primary.orEmpty()
+                                },
+                                maxLines = 1,
+                            )
+                        },
+                        leadingContent = { RadioButton(selected = selected, onClick = null) },
+                        trailingContent = { LatencyBadge(model.dnsLatencyOf(d)) },
+                        modifier = Modifier.selectable(selected, role = Role.RadioButton) { model.selectDns(d) },
+                    )
+                }
+            }
+            item { CustomDns(model) }
+            item {
+                Text(
+                    "Used by Full VPN and DNS only. If the VPN feels slow, switch to DNS only on the Connect screen and pick the lowest number here.",
+                    Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            section("Appearance")
+            item {
+                ListItem(
+                    headlineContent = { Text("Theme") },
+                    leadingContent = { Icon(Icons.Rounded.Palette, null) },
+                    supportingContent = {
+                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                            ThemeMode.entries.forEachIndexed { i, t ->
+                                SegmentedButton(
+                                    selected = t == model.theme,
+                                    onClick = { model.updateTheme(t) },
+                                    shape = SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size),
+                                ) { Text(t.label) }
+                            }
+                        }
+                    },
+                )
+            }
+
+            section("Servers")
+            item { NavItem(Icons.Rounded.Refresh, "Refresh servers", if (model.loading) "Updating…" else model.sourceName) { model.refresh() } }
+
+            section("About")
+            item {
+                NavItem(Icons.Rounded.PlayCircleOutline, "Show welcome screens", null) { model.replayOnboarding() }
+                ListItem(
+                    headlineContent = { Text("Version") },
+                    supportingContent = { Text("2.0 (2)") },
+                    leadingContent = { Icon(Icons.Rounded.Info, null) },
+                )
+            }
+        }
+    }
+
+    if (showProtocols) ProtocolSheet(model) { showProtocols = false }
+}
+
+private fun LazyListScope.section(title: String) {
+    item(key = "section:$title") {
+        Column {
+            HorizontalDivider()
+            Text(
+                title,
+                Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SwitchItem(icon: ImageVector, title: String, subtitle: String, value: Boolean, onChange: (Boolean) -> Unit) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = { Text(subtitle) },
+        leadingContent = { Icon(icon, null) },
+        trailingContent = { Switch(checked = value, onCheckedChange = null) },
+        modifier = Modifier.toggleable(value, role = Role.Switch, onValueChange = onChange),
+    )
+}
+
+@Composable
+private fun NavItem(icon: ImageVector, title: String, value: String?, onClick: () -> Unit) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = value?.let { { Text(it) } },
+        leadingContent = { Icon(icon, null) },
+        modifier = Modifier.selectable(false, role = Role.Button, onClick = onClick),
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ProtocolSheet(model: AppModel, dismiss: () -> Unit) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    ModalBottomSheet(onDismissRequest = dismiss, sheetState = sheet) {
+        Text("Protocol", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge)
+        for (p in VpnProtocol.entries) {
+            val selected = p == model.protocol
+            ListItem(
+                headlineContent = { Text(p.label) },
+                supportingContent = { Text(p.detail) },
+                leadingContent = { RadioButton(selected = selected, onClick = null) },
+                modifier = Modifier.selectable(selected, role = Role.RadioButton) {
+                    model.updateProtocol(p)
+                    scope.launch { sheet.hide() }.invokeOnCompletion { dismiss() }
+                },
+            )
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun CustomDns(model: AppModel) {
+    var text by rememberSaveable { mutableStateOf(model.customDns) }
+    var error by rememberSaveable { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    val save = {
+        error = !model.setCustomDns(text)
+        if (!error) focus.clearFocus()
+    }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { if (it != text) { text = it; error = false } },
+        label = { Text("Custom DNS") },
+        placeholder = { Text("e.g. 1.1.1.1") },
+        leadingIcon = { Icon(Icons.Rounded.Dns, null) },
+        trailingIcon = { TextButton(onClick = save, enabled = text.isNotBlank()) { Text("Use") } },
+        isError = error,
+        supportingText = if (error) {
+            { Text("Enter an IPv4 address like 1.1.1.1") }
+        } else null,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { save() }),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    )
+}

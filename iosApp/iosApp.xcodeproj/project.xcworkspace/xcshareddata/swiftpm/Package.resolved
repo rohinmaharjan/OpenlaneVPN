@@ -1,0 +1,24 @@
+{
+  "originHash" : "499766f19f4ab50c2e01004648e8dc81045fb68091b8e4e369f074773292ff7e",
+  "pins" : [
+    {
+      "identity" : "openssl-apple",
+      "kind" : "remoteSourceControl",
+      "location" : "https://codeberg.org/eduVPN/openssl-apple",
+      "state" : {
+        "revision" : "fc4558d049a5155df550f9fc6777ae61e9a53745",
+        "version" : "3.5.606"
+      }
+    },
+    {
+      "identity" : "swiftybeaver",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/SwiftyBeaver/SwiftyBeaver",
+      "state" : {
+        "revision" : "12b5acf96d98f91d50de447369bd18df74600f1a",
+        "version" : "1.9.6"
+      }
+    }
+  ],
+  "version" : 3
+}

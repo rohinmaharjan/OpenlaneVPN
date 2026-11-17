@@ -1,0 +1,87 @@
+# Openlane VPN
+
+A Kotlin Multiplatform VPN client for Android and iOS. The UI is shared Compose Multiplatform code.
+
+Market research, server locations and the store listing are in [RESEARCH.md](RESEARCH.md). App screenshots are in `screenshots/`.
+
+## What works now
+- **Onboarding:** three screens, with Skip.
+- **Connect screen:**
+  - A **Full VPN / DNS only** switch.
+  - A one-tap power button with a live status (Not protected, then Connecting with each step, then Protected or Secure DNS on, with a timer).
+  - Traffic counters, and the server or DNS in use.
+  - When the fastest VPN server is 150 ms or more away, a hint suggests switching to DNS only.
+- **Locations:** real public servers from VPN Gate, grouped by country, with flags, search, favourites, and a "Fastest server" choice.
+  - Latency is measured from the phone with a TCP connect. The latency the list itself reports is ignored, because it's measured from VPN Gate's side.
+  - The last list is cached, so the app opens instantly; the VPN Gate download itself takes about 12 seconds.
+- **Speed test** (its own tab): ping and jitter, then download (4 streams, 8 s) and upload (3 streams, 6 s), on a live gauge.
+  - Shows what is being tested (VPN and country, DNS only, or no VPN), a verdict (Great, Good, Okay, Slow), the data used, and the last 5 results.
+  - When the result is slow in VPN mode, it offers "Other server" and "Use DNS only".
+  - It uses Cloudflare's public speed endpoints (`speed.cloudflare.com/__down` and `/__up`). These are not an official API: Cloudflare refuses some request sizes with HTTP 429, so the test uses round sizes, retries, and still reports a result if one stream gives up. A run uses about 100–200 MB on a fast line. To use your own server, implement `SpeedServer` in `speed/SpeedTest.kt`.
+- **Settings:**
+  - Auto-connect, kill switch, protocol (Automatic, WireGuard, OpenVPN UDP or TCP).
+  - **DNS:** Automatic (the fastest one right now), Cloudflare, Google, Quad9, AdGuard, OpenDNS, or a custom IPv4 address. Each shows its live latency.
+  - Theme (System, Light, Dark), refresh servers, and a button to show the welcome screens again.
+- Settings are saved: SharedPreferences on Android, NSUserDefaults on iOS.
+
+**Android, Full VPN is real.** `OpenVpnEngine` (`composeApp/src/androidMain/.../vpn/OpenVpnEngine.kt`) runs OpenVPN 2 from [ics-openvpn](https://github.com/schwabe/ics-openvpn) as a `VpnService`, using each VPN Gate server's own OpenVPN config and the DNS chosen in Settings.
+- The first connect shows Android's "Connection request" dialog, and the key icon appears while connected.
+- Traffic counters are real, and a server that doesn't answer gives up after 30 seconds.
+- The tunnel keeps running if the app's screen is closed; reopening the app picks it up again.
+- Tested on an Honor phone: connected in about 4 seconds to a Japan server, and the speed test through the tunnel measured 280 ms and about 5 Mbps (against about 95 Mbps without the VPN).
+
+**Android, DNS only is real.** `DnsVpnService` is a small VPN that carries nothing but DNS: Android sends every app's lookups to a made-up address inside it (`10.111.222.2`), and the service answers by asking the chosen resolver. All other traffic goes straight out, so speed is unchanged.
+- The five providers are asked over encrypted DNS at their IP address, so the resolver needs no lookup of its own. Cloudflare, Google, AdGuard and OpenDNS use DNS-over-HTTPS (`https://1.1.1.1/dns-query`). Quad9 only offers that over HTTP/2, which Android's built-in HTTP client lacks, so it uses DNS-over-TLS on port 853 instead. Both check the server's certificate.
+- A custom IP uses plain DNS, and the Connect screen says "Encryption: Off".
+- Changing provider while DNS only is on switches without dropping the connection.
+- The Connect screen counts real lookups. Tested on the Honor: websites load, lookups go only to the chosen provider (nothing to the ISP's DNS), and switching to Full VPN and back works.
+- If Android's own Private DNS setting is on with a specific provider, Android uses that provider instead.
+
+**iOS, Full VPN and DNS only are real** (on a device; the simulator can't run VPNs and uses demo mode).
+- A Packet Tunnel extension (`iosApp/OpenlaneTunnel`) runs both modes. Full VPN uses TunnelKit's OpenVPN (the eduVPN fork, in `third_party/tunnelkit`), with the same VPN Gate configs as Android. All IPv4 goes through the tunnel; IPv6 is routed in and dropped, because VPN Gate has no IPv6.
+- DNS only works like Android's: a tunnel that carries only DNS, answered over DNS-over-HTTPS for all five providers (iOS's HTTP client speaks HTTP/2, so Quad9 needs no fallback). A custom IP uses plain DNS.
+- `TunnelController.swift` (in the app) saves the configuration and starts or stops the tunnel; `IosVpnEngine.kt` turns its status into the app's states. The two talk through the `IosTunnel` interface. Traffic and lookup counts are shared through the app group `group.com.eynoratech.openlanevpn`.
+- Kill switch: uses iOS's own "include all networks" setting plus an on-demand rule, so iOS blocks everything outside the tunnel and restarts it if it drops. iOS has no public link to its VPN settings, so the "Always-on VPN" row is Android-only.
+- Tested on an iPhone 13: Full VPN connected to a Japan server and the traffic left from Japan; DNS only loaded websites with lookups going to the chosen provider. Kill switch, tested by killing the tunnel process: nothing went out while it was down, and the next request (a Safari page) made iOS restart the tunnel and go through it. iOS restarts it when traffic needs it, not on a timer. Turning the VPN off in the app turns it fully off: it stays off and the internet works normally.
+- The first connect shows iOS's "Add VPN Configurations" prompt.
+
+**Android, the kill switch is real.** With it on:
+- Network changes (Wi-Fi off, switching to mobile data) keep the tunnel in place while OpenVPN reconnects, so nothing leaves outside it.
+- If the VPN itself drops, `KillSwitchService` routes everything into a dead-end tunnel, and the screen shows "Internet blocked" while the app keeps retrying the server. It hands back as soon as the VPN is up again (about 5 seconds in testing).
+- Turning the VPN off while blocked removes the block and stays off.
+- Limit: an app can't hold two VPN tunnels at once, so a fraction of a second of traffic can slip out at the moment OpenVPN crashes and again at the hand-back. For a leak-proof setup, use the "Always-on VPN" row in Settings, which opens Android's VPN page. Turn on "Always-on VPN" and "Block connections without VPN" for Openlane there.
+- With the kill switch off, a dropped VPN goes straight out over the normal connection while it reconnects.
+
+**Automatic server fallback.** When the fastest server is picked automatically and it refuses the connection (some VPN Gate servers do), the app tries the next two fastest and skips the failed one for the rest of the session. The server card shows the server actually in use ("Connected to Japan"). Tested on the Honor: the fastest server was forced to fail (30-second timeout), the next one refused the login on its own, and the third connected. Reconnecting then went straight to the working one. `FallbackTest` covers the same rules.
+- Tested on the iPhone 13 the same way: the forced failure ended after about 5 seconds (TunnelKit gives up on an unreachable address sooner than the app's 30-second limit), and the next-fastest server connected.
+- To try it yourself on a debug build, make the next connection go to an address that never answers. Release builds ignore the file.
+  - Android: `adb shell run-as com.openlane.vpn touch files/debug-fail-next`
+  - iPhone: copy an empty file named `debug-fail-next` into the app's Documents folder: `xcrun devicectl device copy to --device <udid> --domain-type appDataContainer --domain-identifier com.eynoratech.openlanevpn --source debug-fail-next --destination Documents/debug-fail-next`
+
+In the simulator, `DemoVpnEngine` checks the server or resolver answers and goes through the steps, but doesn't change traffic or DNS. The app says "Demo mode" whenever the mode in use is simulated.
+
+**Licence: ics-openvpn is GPL v2 and TunnelKit is GPL v3.** Shipping the app with them means publishing its source code under the GPL. For a closed-source store app, switch to WireGuard (`com.wireguard.android:tunnel`, Apache 2.0) on your own servers.
+
+## Making it real
+1. **Servers:** run your own WireGuard servers (see RESEARCH.md for which cities). Implement `ServerSource` (`data/ServerSource.kt`) to load your list, and pass it in `MainActivity.kt` / `MainViewController.kt`.
+2. **Android:**
+   - Full VPN: done with OpenVPN (above). For WireGuard servers, add a second engine with `com.wireguard.android:tunnel`.
+   - DNS only: done (above).
+   - Ask for permission with `VpnService.prepare()`, and show the disclosure screen Google Play requires.
+3. **iOS:**
+   - Full VPN and DNS only: done (above). For WireGuard servers, add WireGuardKit to the tunnel extension.
+   - The App Store only accepts VPN apps from an **organization** developer account (guideline 5.4).
+
+## Build
+The Android build compiles OpenVPN from source, which needs Android NDK 30.0.14904198, CMake 3.22.1 and SWIG (`brew install swig`). The engine source is in `third_party/ics-openvpn` with its submodules (`git clone --recursive https://github.com/schwabe/ics-openvpn.git`). The `openvpn` module builds it as a library and leaves out the parts Openlane doesn't use: the engine's own screens, its API for other apps, and the OpenVPN 3 core.
+
+The iOS build uses `third_party/tunnelkit` as a local Swift package (cloned from `https://github.com/eduvpn/tunnelkit`). Openlane changed three things in it: it pins OpenSSL 3.5.606 (the pinned 3.5.601 download is gone), drops the WireGuard parts, and routes IPv6 into the tunnel when the server has none (`OpenVPNAdapter.swift`, marked "Openlane"). That OpenSSL build has no Intel simulator slice, so build for an Apple-silicon simulator or a device, not "Any iOS Simulator".
+
+The debug APK is about 96 MB (unshrunk code, three CPU types). A release build with R8 and only `arm64-v8a`/`armeabi-v7a` will be much smaller.
+
+```bash
+export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+./gradlew :composeApp:assembleDebug            # Android APK
+./gradlew :composeApp:testDebugUnitTest :composeApp:iosSimulatorArm64Test
+open iosApp/iosApp.xcodeproj                   # iOS: run the iosApp scheme
+```

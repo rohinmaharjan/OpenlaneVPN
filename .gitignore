@@ -1,0 +1,12 @@
+.gradle/
+build/
+/local.properties
+.idea/
+.kotlin/
+xcuserdata/
+*.xcworkspace/xcuserdata/
+DerivedData/
+
+# OpenVPN engine source (clone with --recursive, see README)
+third_party/ics-openvpn/main/build/
+third_party/*.log

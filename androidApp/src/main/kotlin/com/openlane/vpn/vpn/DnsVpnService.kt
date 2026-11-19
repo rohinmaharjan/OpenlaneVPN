@@ -3,9 +3,13 @@ package com.openlane.vpn.vpn
 import android.content.Context
 import android.content.Intent
 import android.net.VpnService
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
 import android.os.ParcelFileDescriptor
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
+import com.openlane.vpn.model.DnsFilter
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.DatagramPacket
@@ -23,7 +27,13 @@ import java.util.concurrent.atomic.AtomicLong
  */
 class DnsVpnService : VpnService() {
 
-    enum class Status { Off, Starting, On, Failed }
+    enum class Status {
+        Off, Starting, On, Failed;
+
+        companion object {
+            fun from(name: String?) = entries.firstOrNull { it.name == name } ?: Off
+        }
+    }
 
     companion object {
         const val ACTION_START = "com.openlane.vpn.DNS_START"
@@ -31,30 +41,80 @@ class DnsVpnService : VpnService() {
         private const val EXTRA_PRIMARY = "primary"
         private const val EXTRA_SECONDARY = "secondary"
         private const val EXTRA_ENCRYPTED = "encrypted"
+        private const val EXTRA_BLOCKED = "blocked"
+        private const val EXTRA_NAME = "name"
+        private const val NOTIFICATION_ID = 7101
         private const val TUN_ADDRESS = "10.111.222.1"
         /** The DNS server address apps are told to use; it only exists inside this VPN. */
         private const val FAKE_DNS = "10.111.222.2"
 
-        private val _status = MutableStateFlow(Status.Off)
-        val status: StateFlow<Status> = _status
-        val lookups = AtomicLong()
-        val bytesIn = AtomicLong()
-        val bytesOut = AtomicLong()
+        const val KEY_STATUS = "status"
+        const val KEY_NAME = "name"
+        const val KEY_LOOKUPS = "lookups"
+        const val KEY_BYTES_IN = "bytesIn"
+        const val KEY_BYTES_OUT = "bytesOut"
+        /** Android's "Block connections without VPN" is on, so only DNS reaches the internet. */
+        const val KEY_LOCKDOWN = "lockdown"
 
-        fun start(context: Context, primary: String, secondary: String?, encrypted: Boolean) {
-            context.startService(Intent(context, DnsVpnService::class.java).setAction(ACTION_START)
-                .putExtra(EXTRA_PRIMARY, primary).putExtra(EXTRA_SECONDARY, secondary).putExtra(EXTRA_ENCRYPTED, encrypted))
-        }
+        /** False if Android refused to start the service. */
+        fun start(context: Context, primary: String, secondary: String?, encrypted: Boolean, blocked: Set<String>, name: String): Boolean =
+            runCatching {
+                context.startService(Intent(context, DnsVpnService::class.java).setAction(ACTION_START)
+                    .putExtra(EXTRA_PRIMARY, primary).putExtra(EXTRA_SECONDARY, secondary).putExtra(EXTRA_ENCRYPTED, encrypted)
+                    .putExtra(EXTRA_NAME, name)
+                    .putStringArrayListExtra(EXTRA_BLOCKED, ArrayList(blocked)))
+            }.isSuccess
 
         fun stop(context: Context) {
-            if (_status.value == Status.Off) return
-            context.startService(Intent(context, DnsVpnService::class.java).setAction(ACTION_STOP))
+            runCatching { context.startService(Intent(context, DnsVpnService::class.java).setAction(ACTION_STOP)) }
         }
     }
 
     private var tun: ParcelFileDescriptor? = null
     private var reader: Thread? = null
     private val workers = Executors.newFixedThreadPool(8)
+    private var status = Status.Off
+    private var activeName: String? = null
+    private val lookups = AtomicLong()
+    private val bytesIn = AtomicLong()
+    private val bytesOut = AtomicLong()
+    private val host = GuardHost(
+        snapshot = {
+            Bundle().apply {
+                putString(KEY_STATUS, status.name)
+                putString(KEY_NAME, activeName)
+                putLong(KEY_LOOKUPS, lookups.get())
+                putLong(KEY_BYTES_IN, bytesIn.get())
+                putLong(KEY_BYTES_OUT, bytesOut.get())
+                putBoolean(KEY_LOCKDOWN, lockdown())
+            }
+        },
+        onStop = { shutdown(); stopSelf() },
+    )
+    private val handler = Handler(Looper.getMainLooper())
+    private val publishCounters = object : Runnable {
+        override fun run() {
+            host.publish()
+            handler.postDelayed(this, 1000)
+        }
+    }
+
+    private fun lockdown(): Boolean =
+        status == Status.On && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && runCatching { isLockdownEnabled }.getOrDefault(false)
+
+    private fun setStatus(next: Status) {
+        status = next
+        host.publish()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? =
+        if (intent?.action == ACTION_GUARD_LINK) host.binder else super.onBind(intent)
+
+    /** Android lets go of us when another of our VPNs replaces this one. */
+    override fun onUnbind(intent: Intent?): Boolean {
+        if (intent?.action == SERVICE_INTERFACE) { shutdown(); stopSelf() }
+        return false
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -63,18 +123,25 @@ class DnsVpnService : VpnService() {
                 val primary = intent.getStringExtra(EXTRA_PRIMARY) ?: return START_NOT_STICKY
                 val resolvers = listOfNotNull(primary, intent.getStringExtra(EXTRA_SECONDARY)).distinct()
                 val next = Resolver(resolvers, intent.getBooleanExtra(EXTRA_ENCRYPTED, false))
+                blocked = intent.getStringArrayListExtra(EXTRA_BLOCKED)?.toSet().orEmpty()
+                activeName = intent.getStringExtra(EXTRA_NAME)
                 // Already running: just switch provider, keep the tunnel.
                 if (tun != null && reader?.isAlive == true) resolver = next else open(next)
+                if (tun != null) ServiceNotification.show(this, NOTIFICATION_ID, "Secure DNS on", activeName ?: "Openlane")
+                host.publish()
+                // Asks Android to start this again with the same settings. A Xiaomi test phone didn't.
+                return START_REDELIVER_INTENT
             }
         }
         return START_NOT_STICKY
     }
 
     @Volatile private var resolver: Resolver? = null
+    @Volatile private var blocked = emptySet<String>()
 
     private fun open(next: Resolver) {
         shutdown()
-        _status.value = Status.Starting
+        setStatus(Status.Starting)
         lookups.set(0); bytesIn.set(0); bytesOut.set(0)
         val fd = try {
             Builder()
@@ -85,11 +152,12 @@ class DnsVpnService : VpnService() {
                 .setBlocking(true)
                 .establish()
         } catch (e: Exception) { null }
-        if (fd == null) { _status.value = Status.Failed; return }
+        if (fd == null) { setStatus(Status.Failed); return }
         tun = fd
         resolver = next
         reader = Thread({ loop(fd) }, "openlane-dns").apply { start() }
-        _status.value = Status.On
+        setStatus(Status.On)
+        handler.postDelayed(publishCounters, 1000)
     }
 
     private fun loop(fd: ParcelFileDescriptor) {
@@ -103,8 +171,10 @@ class DnsVpnService : VpnService() {
             lookups.incrementAndGet()
             bytesOut.addAndGet(n.toLong())
             val r = resolver ?: continue
+            val list = blocked
             workers.execute {
-                val answer = r.resolve(query.payload) ?: return@execute
+                val isBlocked = DnsFilter.queriedName(query.payload)?.let { DnsFilter.isBlocked(it, list) } == true
+                val answer = (if (isBlocked) DnsFilter.blockedReply(query.payload) else r.resolve(query.payload)) ?: return@execute
                 val packet = Packets.buildReply(query, answer)
                 bytesIn.addAndGet(packet.size.toLong())
                 try { synchronized(output) { output.write(packet) } } catch (_: Exception) {}
@@ -113,10 +183,12 @@ class DnsVpnService : VpnService() {
     }
 
     private fun shutdown() {
+        handler.removeCallbacks(publishCounters)
         reader?.interrupt(); reader = null
         try { tun?.close() } catch (_: Exception) {}
         tun = null
-        _status.value = Status.Off
+        ServiceNotification.hide(this)
+        setStatus(Status.Off)
     }
 
     override fun onRevoke() { shutdown(); super.onRevoke() }

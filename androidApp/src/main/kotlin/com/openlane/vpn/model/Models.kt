@@ -1,13 +1,45 @@
 package com.openlane.vpn.model
 
 enum class VpnProtocol(val label: String, val detail: String) {
-    Auto("Automatic", "Picks the best protocol for your network"),
-    WireGuard("WireGuard", "Fastest, with modern encryption"),
-    OpenVpnUdp("OpenVPN (UDP)", "Widely supported and fast"),
-    OpenVpnTcp("OpenVPN (TCP)", "Most reliable on strict networks"),
+    Auto("Automatic", "Uses the fastest server on either protocol"),
+    OpenVpnUdp("OpenVPN (UDP)", "Often faster, but fewer servers offer it"),
+    OpenVpnTcp("OpenVPN (TCP)", "Most reliable on strict networks");
+
+    /** Each server offers its own protocol, so choosing one narrows the servers the app can use. */
+    fun matches(server: Server) = this == Auto || this in server.protocols
 }
 
 enum class ThemeMode(val label: String) { System("System"), Light("Light"), Dark("Dark") }
+
+enum class SplitMode(val label: String) { Off("All apps"), Exclude("Exclude"), Only("Only") }
+
+/** Which apps the tun device takes: [apps] are either the ones left out or the only ones let in. */
+data class AppRouting(val apps: Set<String>, val listedAreExcluded: Boolean)
+
+/** Which apps use Full VPN. With no apps chosen every app uses it, so nothing is left unprotected by accident. */
+data class SplitTunnel(val mode: SplitMode = SplitMode.Off, val apps: Set<String> = emptySet()) {
+    val isActive get() = mode != SplitMode.Off && apps.isNotEmpty()
+
+    /** The VPN itself. Openlane stays inside in "Only" mode so its speed test measures the VPN. */
+    fun tunnelRouting(ownPackage: String): AppRouting = when {
+        !isActive -> AppRouting(emptySet(), listedAreExcluded = true)
+        mode == SplitMode.Exclude -> AppRouting(apps - ownPackage, listedAreExcluded = true)
+        else -> AppRouting(apps + ownPackage, listedAreExcluded = false)
+    }
+
+    /**
+     * The kill switch's dead-end tunnel: it holds back only the apps that use the VPN.
+     * Openlane always stays outside it so OpenVPN can reconnect.
+     */
+    fun killSwitchRouting(ownPackage: String): AppRouting {
+        val onlyApps = apps - ownPackage
+        return when {
+            isActive && mode == SplitMode.Only && onlyApps.isNotEmpty() -> AppRouting(onlyApps, listedAreExcluded = false)
+            isActive && mode == SplitMode.Exclude -> AppRouting(apps + ownPackage, listedAreExcluded = true)
+            else -> AppRouting(setOf(ownPackage), listedAreExcluded = true)
+        }
+    }
+}
 
 data class Server(
     val id: String,

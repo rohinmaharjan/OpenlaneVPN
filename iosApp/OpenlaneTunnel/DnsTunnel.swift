@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import NetworkExtension
+import OpenlaneKit
 
 /// DNS only: a tunnel that carries nothing but DNS. iOS sends every lookup to a made-up address
 /// inside it (10.111.222.2); we answer by asking the chosen resolver over DNS-over-HTTPS
@@ -10,11 +11,13 @@ final class DnsTunnel {
         let primary: String
         let secondary: String?
         let encrypted: Bool
+        let blocked: Set<String>
 
         init(_ cfg: [String: Any]) {
             primary = cfg["openlane.dns.primary"] as? String ?? "1.1.1.1"
             secondary = cfg["openlane.dns.secondary"] as? String
             encrypted = cfg["openlane.dns.encrypted"] as? Bool ?? true
+            blocked = Set(cfg["openlane.dns.blocked"] as? [String] ?? [])
         }
 
         var servers: [String] { [primary] + (secondary.map { [$0] } ?? []) }
@@ -80,12 +83,22 @@ final class DnsTunnel {
     private func handle(_ packet: Data) {
         guard let q = DnsPackets.parseQuery(packet) else { return }
         add(out: Int64(packet.count))
-        resolve(q.payload, servers: resolver.servers, encrypted: resolver.encrypted) { [weak self] answer in
-            guard let self, self.running, let answer else { return }
-            let reply = DnsPackets.buildReply(q, answer: answer)
-            self.provider.packetFlow.writePackets([reply], withProtocols: [NSNumber(value: AF_INET)])
-            self.add(in: Int64(reply.count), lookup: true)
+        let current = resolver
+        if let name = DnsFilter.queriedName(q.payload), DnsFilter.isBlocked(name, in: current.blocked),
+           let answer = DnsFilter.blockedReply(q.payload) {
+            send(answer, to: q)
+            return
         }
+        resolve(q.payload, servers: current.servers, encrypted: current.encrypted) { [weak self] answer in
+            guard let self, self.running, let answer else { return }
+            self.send(answer, to: q)
+        }
+    }
+
+    private func send(_ answer: Data, to q: DnsPackets.Query) {
+        let reply = DnsPackets.buildReply(q, answer: answer)
+        provider.packetFlow.writePackets([reply], withProtocols: [NSNumber(value: AF_INET)])
+        add(in: Int64(reply.count), lookup: true)
     }
 
     private func resolve(_ query: Data, servers: [String], encrypted: Bool, done: @escaping (Data?) -> Void) {

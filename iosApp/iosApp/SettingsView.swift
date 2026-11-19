@@ -28,6 +28,40 @@ struct SettingsView: View {
                             Label("Protocol", systemImage: "arrow.left.arrow.right")
                         }
                     }
+                    NavigationLink {
+                        AutoConnectRulesView()
+                    } label: {
+                        LabeledContent {
+                            Text(autoRulesSummary)
+                        } label: {
+                            Label("Auto-connect rules", systemImage: "wifi")
+                        }
+                    }
+                    NavigationLink {
+                        ProfilesView()
+                    } label: {
+                        LabeledContent {
+                            Text(model.activeProfile?.name ?? (model.profiles.isEmpty ? "None" : "\(model.profiles.count) saved"))
+                        } label: {
+                            Label("Profiles", systemImage: "bookmark")
+                        }
+                    }
+                    Toggle(isOn: Binding(get: { model.allowLocalNetwork }, set: { model.updateAllowLocalNetwork($0) })) {
+                        Label("Local network", systemImage: "network")
+                        Text("Reach printers and casting devices on Full VPN")
+                    }
+                }
+
+                Section("Protection") {
+                    NavigationLink {
+                        ProtectionView()
+                    } label: {
+                        LabeledContent {
+                            Text(model.protection.label)
+                        } label: {
+                            Label("Block threats and ads", systemImage: "checkmark.shield")
+                        }
+                    }
                 }
 
                 Section {
@@ -47,6 +81,7 @@ struct SettingsView: View {
                             }
                         }
                         .tint(.primary)
+                        .disabled(model.protection != .off)
                     }
                     HStack {
                         TextField("Custom DNS, e.g. 1.1.1.1", text: $customDns)
@@ -63,7 +98,9 @@ struct SettingsView: View {
                 } header: {
                     Text("DNS")
                 } footer: {
-                    Text("Used by Full VPN and DNS only. If the VPN feels slow, switch to DNS only on the Connect screen and pick the lowest number here.")
+                    Text(model.protection == .off
+                         ? "Used by Full VPN and DNS only. If the VPN feels slow, switch to DNS only on the Connect screen and pick the lowest number here."
+                         : "Protection is on, so it is using \(model.dnsInUse.name) DNS. Turn it off to choose here.")
                 }
 
                 Section("Appearance") {
@@ -106,6 +143,15 @@ struct SettingsView: View {
         }
     }
 
+    private var autoRulesSummary: String {
+        switch (model.autoRules.onWifi, model.autoRules.onCellular) {
+        case (true, true): "Wi-Fi, mobile"
+        case (true, false): "Wi-Fi"
+        case (false, true): "Mobile"
+        case (false, false): "Off"
+        }
+    }
+
     private func detail(_ d: DnsChoice) -> String {
         if d == .auto { return "Fastest right now: \(model.fastestDns.name)" }
         if d.secondary != nil { return "\(d.primary ?? "") · \(d.detail)" }
@@ -124,6 +170,7 @@ private struct ProtocolList: View {
 
     var body: some View {
         List(VpnProtocol.allCases) { p in
+            let count = model.serverCount(p)
             Button {
                 model.updateProtocol(p)
                 dismiss()
@@ -131,7 +178,9 @@ private struct ProtocolList: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(p.label)
-                        Text(p.detail).font(.caption).foregroundStyle(.secondary)
+                        Text(model.servers.isEmpty ? p.detail : "\(p.detail) · \(count) servers")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                     Spacer()
                     Image(systemName: "checkmark")
@@ -141,6 +190,7 @@ private struct ProtocolList: View {
                 }
             }
             .tint(.primary)
+            .disabled(p != model.vpnProtocol && count == 0 && !model.servers.isEmpty)
         }
         .navigationTitle("Protocol")
         .navigationBarTitleDisplayMode(.inline)

@@ -3,6 +3,19 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Android only reveals the Wi-Fi name with location access. Asked for only when adding trusted Wi-Fi. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
+    <!-- Split tunneling lists the apps on the home screen. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
 
     <application
         android:name=".OpenlaneApp"
@@ -20,23 +33,91 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".vpn.OpenAppActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+        <!-- The OpenVPN engine's notification and its Reconnect button open these names. -->
+        <activity-alias
+            android:name="com.openlane.vpn.activities.MainActivity"
+            android:exported="false"
+            android:targetActivity=".vpn.OpenAppActivity" />
+        <activity-alias
+            android:name="de.blinkt.openvpn.LaunchVPN"
+            android:exported="false"
+            android:targetActivity=".vpn.OpenAppActivity" />
+        <!-- The Disconnect button on the OpenVPN engine's notification. -->
+        <activity
+            android:name=".vpn.DisconnectActivity"
+            android:exported="false"
+            android:autoRemoveFromRecents="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=".DisconnectVPN"
+            android:theme="@style/blinkt.dialog" />
+        <activity-alias
+            android:name="de.blinkt.openvpn.activities.DisconnectVPN"
+            android:exported="false"
+            android:targetActivity=".vpn.DisconnectActivity" />
+        <!-- Started only by our own tile and widget. -->
+        <activity
+            android:name=".vpn.QuickToggleActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+        <service
+            android:name=".vpn.OpenlaneTile"
+            android:exported="true"
+            android:icon="@drawable/ic_power"
+            android:label="Openlane"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <receiver
+            android:name=".vpn.OpenlaneWidget"
+            android:exported="false"
+            android:label="Openlane">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_openlane" />
+        </receiver>
         <!-- DNS only: a VPN that carries just DNS lookups. -->
         <service
             android:name=".vpn.DnsVpnService"
+            android:process=":guard"
             android:exported="true"
+            android:foregroundServiceType="specialUse"
             android:permission="android.permission.BIND_VPN_SERVICE">
             <intent-filter>
                 <action android:name="android.net.VpnService" />
             </intent-filter>
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="vpn" />
         </service>
         <!-- Kill switch: blocks all traffic while the VPN reconnects. -->
         <service
             android:name=".vpn.KillSwitchService"
+            android:process=":guard"
             android:exported="true"
+            android:foregroundServiceType="specialUse"
             android:permission="android.permission.BIND_VPN_SERVICE">
             <intent-filter>
                 <action android:name="android.net.VpnService" />
             </intent-filter>
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="vpn" />
         </service>
     </application>
 </manifest>

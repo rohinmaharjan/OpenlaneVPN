@@ -64,10 +64,14 @@ struct FallbackTests {
         var traffic = Traffic()
         var onStateChange: ((VpnState) -> Void)?
         var tried: [String] = []
+        var lastDns: DnsChoice?
+        var blocked: Set<String> = []
+        func setBlockedDomains(_ domains: Set<String>) { blocked = domains }
 
         private func emit(_ s: VpnState) { state = s; onStateChange?(s) }
         func connect(_ server: Server, protocol: VpnProtocol, dns: DnsChoice) {
             tried.append(server.id)
+            lastDns = dns
             emit(.connecting(server: server, step: "Reaching server"))
         }
         func connectDnsOnly(_ dns: DnsChoice) {}
@@ -80,19 +84,99 @@ struct FallbackTests {
         }
     }
 
-    private func server(_ id: String) -> Server {
+    private func server(_ id: String, _ proto: VpnProtocol = .openVpnTcp) -> Server {
         Server(id: id, countryCode: "JP", country: id, host: id, ip: "192.0.2.1", tcpPort: nil, reportedPingMs: nil,
-               speedMbps: 1, sessions: 1, score: 1, protocols: [.openVpnTcp], openVpnConfig: "client", operator: "")
+               speedMbps: 1, sessions: 1, score: 1, protocols: [proto], openVpnConfig: "client", operator: "")
+    }
+
+    /// TCP servers t1 and t2 are timed; UDP servers u1 and u2 can't be.
+    private func mixedSetup(store: MemoryStore = MemoryStore()) async -> (AppModel, FakeEngine) {
+        let engine = FakeEngine()
+        let list = [server("u1", .openVpnUdp), server("t1"), server("u2", .openVpnUdp), server("t2")]
+        let model = AppModel(store: store, engine: engine, source: FakeSource(list: list))
+        await model.refresh()
+        model.measured["t1"] = 50
+        model.measured["t2"] = 60
+        return (model, engine)
+    }
+
+    @Test func protocolLimitsTheServersAndFallbacks() async {
+        let (model, engine) = await mixedSetup()
+        #expect(model.selected?.id == "t1")
+        model.updateProtocol(.openVpnUdp)
+        #expect(model.usableServers.map(\.id) == ["u1", "u2"])
+        model.toggleConnection()
+        engine.fail()
+        #expect(engine.tried == ["u1", "u2"])
+    }
+
+    @Test func aPickedServerReturnsWhenItsProtocolDoes() async {
+        let (model, _) = await mixedSetup()
+        model.select(model.servers[3])
+        model.updateProtocol(.openVpnUdp)
+        #expect(model.selected?.id == "u1")
+        #expect(model.isAutoPick)
+        model.updateProtocol(.auto)
+        #expect(model.selected?.id == "t2")
+    }
+
+    @Test func changingProtocolReconnectsOnlyWhenTheServerNoLongerFits() async {
+        let (model, engine) = await mixedSetup()
+        model.toggleConnection()
+        engine.succeed()
+        model.updateProtocol(.openVpnTcp)
+        #expect(engine.tried == ["t1"])
+        model.updateProtocol(.openVpnUdp)
+        #expect(engine.tried == ["t1", "u1"])
+    }
+
+    @Test func aSavedWireGuardChoiceBecomesAutomatic() async {
+        let store = MemoryStore()
+        store.set("protocol", "wireGuard")
+        let (model, _) = await mixedSetup(store: store)
+        #expect(model.vpnProtocol == .auto)
     }
 
     /// Servers a…e, measured fastest first.
     private func setup() async -> (AppModel, FakeEngine) {
         let engine = FakeEngine()
-        let list = ["a", "b", "c", "d", "e"].map(server)
+        let list = ["a", "b", "c", "d", "e"].map { server($0) }
         let model = AppModel(store: MemoryStore(), engine: engine, source: FakeSource(list: list))
         await model.refresh()
         for (i, s) in list.enumerated() { model.measured[s.id] = 50 + i * 10 }
         return (model, engine)
+    }
+
+    @Test func protectionDecidesTheDnsAndReconnects() async {
+        let (model, engine) = await setup()
+        model.toggleConnection()
+        engine.succeed()
+        model.updateProtection(.family)
+        #expect(model.dnsInUse.primary == "94.140.14.15")
+        #expect(engine.lastDns?.primary == "94.140.14.15")
+        #expect(engine.tried.count == 2)
+    }
+
+    @Test func aProfileRestoresSettingsWithOneReconnect() async {
+        let (model, engine) = await setup()
+        model.updateProtection(.malware)
+        #expect(model.saveProfile("Safe"))
+        let saved = model.profiles[0]
+        #expect(model.activeProfile == saved)
+        model.updateProtection(.off)
+        #expect(model.activeProfile == nil)
+        model.toggleConnection()
+        engine.succeed()
+        model.applyProfile(saved)
+        #expect(model.protection == .malware)
+        #expect(engine.tried.count == 2)
+    }
+
+    @Test func blockedDomainsAreCleanedAndPassedOn() async {
+        let (model, engine) = await setup()
+        #expect(model.addBlockedDomain("https://www.Example.com/x"))
+        #expect(!model.addBlockedDomain("nope"))
+        #expect(engine.blocked == ["example.com"])
     }
 
     @Test func autoPickTriesTheNextTwoFastest() async {
@@ -133,5 +217,44 @@ struct FallbackTests {
         model.reviewRequested()
         model.toggleConnection(); model.toggleConnection(); engine.succeed()
         #expect(!model.askForReview) // never twice
+    }
+}
+
+struct FeatureTests {
+    private func query(_ name: String) -> Data {
+        var d = Data([0x12, 0x34, 0x01, 0, 0, 1, 0, 0, 0, 0, 0, 0])
+        for l in name.split(separator: ".") { d.append(UInt8(l.utf8.count)); d.append(contentsOf: l.utf8) }
+        d.append(contentsOf: [0, 0, 1, 0, 1])
+        return d
+    }
+
+    @Test func domainsAreCleanedUp() {
+        #expect(normalizeDomain(" https://www.Example.com/path?x=1 ") == "example.com")
+        #expect(normalizeDomain("*.ads.example.co.uk:443") == "ads.example.co.uk")
+        for bad in ["", "localhost", "1.2.3.4", "-bad.com", "exa mple.com", "a..com"] { #expect(normalizeDomain(bad) == nil) }
+    }
+
+    @Test func aBlockedDomainCoversItsSubdomainsOnly() {
+        let list: Set<String> = ["example.com"]
+        #expect(DnsFilter.isBlocked("A.B.Example.com.", in: list))
+        #expect(!DnsFilter.isBlocked("notexample.com", in: list))
+        #expect(!DnsFilter.isBlocked("com", in: list))
+    }
+
+    @Test func blockedReplySaysNoSuchDomain() throws {
+        let q = query("ads.example.com")
+        #expect(DnsFilter.queriedName(q) == "ads.example.com")
+        let r = [UInt8](try #require(DnsFilter.blockedReply(q + Data([0, 0, 41, 16, 0, 0, 0, 0, 0, 0, 0]))))
+        #expect(r.count == q.count)
+        #expect(Array(r[0..<12]) == [0x12, 0x34, 0x81, 0x83, 0, 1, 0, 0, 0, 0, 0, 0])
+        #expect(Array(r[12...]) == Array([UInt8](q)[12...]))
+        #expect(DnsFilter.blockedReply(q.prefix(20)) == nil)
+    }
+
+    @Test func rulesBecomeOnDemandSteps() {
+        let rules = AutoConnectRules(onWifi: true, onCellular: false, trustedWifi: ["Home"])
+        #expect(rules.onDemandPlan(killSwitch: false) == [.disconnect(ssids: ["Home"]), .connect(.wifi), .ignoreOthers])
+        #expect(rules.onDemandPlan(killSwitch: true) == [.connect(.any)])
+        #expect(AutoConnectRules(trustedWifi: ["Home"]).onDemandPlan(killSwitch: false).isEmpty)
     }
 }

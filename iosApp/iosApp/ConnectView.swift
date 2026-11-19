@@ -169,7 +169,7 @@ struct ConnectView: View {
                     .foregroundStyle(.tint)
                     .frame(width: 40)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(model.dnsSelection == .auto ? "Fastest DNS" : "DNS server").font(.caption).foregroundStyle(.secondary)
+                    Text(model.protection != .off ? "DNS · protection on" : model.dnsSelection == .auto ? "Fastest DNS" : "DNS server").font(.caption).foregroundStyle(.secondary)
                     Text(d.name).font(.headline)
                     Text(d.primary ?? "").font(.caption.monospaced()).foregroundStyle(.secondary)
                 }

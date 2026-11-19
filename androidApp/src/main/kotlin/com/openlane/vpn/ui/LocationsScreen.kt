@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.openlane.vpn.AppModel
 import com.openlane.vpn.model.Server
+import com.openlane.vpn.model.VpnProtocol
 
 private enum class Filter(val label: String) { All("All"), Favourites("Favourites") }
 
@@ -66,7 +67,7 @@ fun LocationsScreen(model: AppModel, done: () -> Unit) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     val q = query.trim().lowercase()
-    val servers = model.servers
+    val servers = remember(model.servers, model.protocol) { model.usableServers }
     val favourites = model.favourites
     val groups = remember(servers, favourites, filter, q, model.measured.toMap()) {
         servers
@@ -173,6 +174,7 @@ fun LocationsScreen(model: AppModel, done: () -> Unit) {
                         ) { model.select(s); done() }
                     }
                 }
+                item(key = "navigationBar") { NavigationBarSpacer() }
             }
         }
     }
@@ -228,6 +230,10 @@ private fun Empty(model: AppModel, filter: Filter, searching: Boolean) {
             model.loadError != null && model.servers.isEmpty() -> {
                 Text(model.loadError!!, color = muted, textAlign = TextAlign.Center)
                 TextButton(onClick = { model.refresh() }) { Text("Try again") }
+            }
+            model.servers.isNotEmpty() && model.usableServers.isEmpty() -> {
+                Text("No servers offer ${model.protocol.label} right now.", color = muted, textAlign = TextAlign.Center)
+                TextButton(onClick = { model.updateProtocol(VpnProtocol.Auto) }) { Text("Use Automatic") }
             }
             searching -> Text("No country matches your search.", color = muted)
             filter == Filter.Favourites -> {

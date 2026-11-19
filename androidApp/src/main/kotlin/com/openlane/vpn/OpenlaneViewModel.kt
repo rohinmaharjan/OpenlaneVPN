@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.openlane.vpn.vpn.QuickControls
+import kotlinx.coroutines.launch
 import com.openlane.vpn.data.PrefsStore
 import com.openlane.vpn.data.VpnGateSource
 import com.openlane.vpn.vpn.OpenVpnEngine
@@ -16,12 +18,21 @@ class OpenlaneViewModel(app: Application) : AndroidViewModel(app) {
     /** Android's "Connection request" dialog runs through the activity that is on screen. */
     val permissions = VpnPermissionBroker()
 
+    private val engine = OpenVpnEngine(app, viewModelScope, permissions::ask)
+
     val model: AppModel = PrefsStore(app).let { store ->
-        AppModel(store, OpenVpnEngine(app, viewModelScope, permissions::ask), VpnGateSource(store), viewModelScope)
+        AppModel(store, engine, VpnGateSource(store), viewModelScope)
     }
 
     init {
         model.start()
+        QuickControls.toggleNow = model::quickToggle
+        viewModelScope.launch { model.engine.state.collect { QuickControls.publish(app, it) } }
+    }
+
+    override fun onCleared() {
+        QuickControls.toggleNow = null
+        engine.close()
     }
 }
 

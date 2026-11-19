@@ -44,6 +44,18 @@ public protocol VpnEngine: AnyObject {
     func disconnect()
     /// Kill switch: when the VPN drops, block the internet until it's back.
     func setKillSwitch(_ on: Bool)
+    /// The user's own block list, answered inside the DNS only tunnel.
+    func setBlockedDomains(_ domains: Set<String>)
+    /// Whether the next Full VPN connection leaves printers, casting and other local devices reachable.
+    func setAllowLocalNetwork(_ allow: Bool)
+    /// Networks on which iOS itself should connect, or keep the VPN off.
+    func setAutoRules(_ rules: AutoConnectRules)
+}
+
+public extension VpnEngine {
+    func setBlockedDomains(_ domains: Set<String>) {}
+    func setAllowLocalNetwork(_ allow: Bool) {}
+    func setAutoRules(_ rules: AutoConnectRules) {}
 }
 
 /// A stand-in tunnel for the simulator, which can't run VPNs. It still checks that the server
@@ -65,7 +77,7 @@ public final class DemoVpnEngine: VpnEngine {
     public func connect(_ server: Server, protocol: VpnProtocol, dns: DnsChoice) {
         job?.cancel()
         job = Task {
-            let chosen = `protocol` == .auto ? (server.protocols.first ?? .wireGuard) : `protocol`
+            let chosen = `protocol` == .auto ? (server.protocols.first ?? .openVpnTcp) : `protocol`
             emit(.connecting(server: server, step: "Reaching server"))
             if let port = server.tcpPort, await tcpConnectMillis(server.ip, port: port, timeout: .seconds(4)) == nil {
                 guard !Task.isCancelled else { return }

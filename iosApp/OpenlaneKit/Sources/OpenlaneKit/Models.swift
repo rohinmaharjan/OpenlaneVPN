@@ -1,14 +1,13 @@
 import Foundation
 
 public enum VpnProtocol: String, CaseIterable, Identifiable, Sendable {
-    case auto, wireGuard, openVpnUdp, openVpnTcp
+    case auto, openVpnUdp, openVpnTcp
 
     public var id: Self { self }
 
     public var label: String {
         switch self {
         case .auto: "Automatic"
-        case .wireGuard: "WireGuard"
         case .openVpnUdp: "OpenVPN (UDP)"
         case .openVpnTcp: "OpenVPN (TCP)"
         }
@@ -16,12 +15,14 @@ public enum VpnProtocol: String, CaseIterable, Identifiable, Sendable {
 
     public var detail: String {
         switch self {
-        case .auto: "Picks the best protocol for your network"
-        case .wireGuard: "Fastest, with modern encryption"
-        case .openVpnUdp: "Widely supported and fast"
+        case .auto: "Uses the fastest server on either protocol"
+        case .openVpnUdp: "Often faster, but fewer servers offer it"
         case .openVpnTcp: "Most reliable on strict networks"
         }
     }
+
+    /// Each server offers its own protocol, so choosing one narrows the servers the app can use.
+    public func matches(_ server: Server) -> Bool { self == .auto || server.protocols.contains(self) }
 }
 
 public enum ThemeMode: String, CaseIterable, Identifiable, Sendable {
@@ -118,6 +119,8 @@ public struct DnsChoice: Identifiable, Hashable, Sendable {
         DnsChoice(id: "adguard", name: "AdGuard", detail: "Blocks ads and trackers", primary: "94.140.14.14", secondary: "94.140.15.15"),
         DnsChoice(id: "opendns", name: "OpenDNS", detail: "Cisco, with phishing protection", primary: "208.67.222.222", secondary: "208.67.220.220"),
     ]
+    /// Every named resolver, for recognising one a running tunnel was started with.
+    public static var known: [DnsChoice] { providers + Protection.allCases.compactMap(\.dns) }
     public static func custom(_ ip: String) -> DnsChoice { DnsChoice(id: "custom", name: "Custom", detail: ip, primary: ip) }
 }
 

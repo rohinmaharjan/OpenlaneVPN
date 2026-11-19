@@ -7,12 +7,21 @@ import androidx.compose.runtime.setValue
 import com.openlane.vpn.data.KeyValueStore
 import com.openlane.vpn.data.ServerSource
 import com.openlane.vpn.data.tcpConnectMillis
+import com.openlane.vpn.model.AutoAction
+import com.openlane.vpn.model.AutoConnectRules
 import com.openlane.vpn.model.ConnectMode
+import com.openlane.vpn.model.ConnectionProfile
 import com.openlane.vpn.model.DnsChoice
+import com.openlane.vpn.model.MAX_BLOCKED_DOMAINS
+import com.openlane.vpn.model.NetworkKind
+import com.openlane.vpn.model.Protection
 import com.openlane.vpn.model.Server
+import com.openlane.vpn.model.SplitMode
+import com.openlane.vpn.model.SplitTunnel
 import com.openlane.vpn.model.ThemeMode
 import com.openlane.vpn.model.VpnProtocol
 import com.openlane.vpn.model.isIpv4
+import com.openlane.vpn.model.normalizeDomain
 import com.openlane.vpn.speed.SpeedState
 import com.openlane.vpn.speed.SpeedTest
 import com.openlane.vpn.vpn.VpnEngine
@@ -39,6 +48,13 @@ class AppModel(
     /** Turns true once, after the third successful connect: the UI then asks the store for a rating. */
     var askForReview by mutableStateOf(false); private set
     fun reviewRequested() { askForReview = false }
+
+    /** True once, so the notification prompt isn't repeated on every connection. */
+    fun takeNotificationPrompt(): Boolean {
+        if (store.get("askedNotifications") == "1") return false
+        store.put("askedNotifications", "1")
+        return true
+    }
     private var wasConnected = false
 
     private fun countConnect() {
@@ -60,6 +76,23 @@ class AppModel(
     var autoConnect by mutableStateOf(store.get("autoConnect") == "1"); private set
     var killSwitch by mutableStateOf(store.get("killSwitch") != "0"); private set
     var favourites by mutableStateOf(store.get("favourites")?.split('|')?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()); private set
+    var splitTunnel by mutableStateOf(
+        SplitTunnel(
+            store.get("splitMode")?.let { runCatching { SplitMode.valueOf(it) }.getOrNull() } ?: SplitMode.Off,
+            store.get("splitApps")?.split('|')?.filter { it.isNotEmpty() }?.toSet() ?: emptySet(),
+        ),
+    ); private set
+    var protection by mutableStateOf(store.get("protection")?.let { runCatching { Protection.valueOf(it) }.getOrNull() } ?: Protection.Off); private set
+    var blockedDomains by mutableStateOf(store.get("blockedDomains")?.split('|')?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()); private set
+    var allowLocalNetwork by mutableStateOf(store.get("allowLocalNetwork") != "0"); private set
+    var autoRules by mutableStateOf(
+        AutoConnectRules(
+            onWifi = store.get("autoWifi") == "1",
+            onMobile = store.get("autoMobile") == "1",
+            trustedWifi = store.get("trustedWifi")?.split('\n')?.filter { it.isNotEmpty() }?.toSet() ?: emptySet(),
+        ),
+    ); private set
+    var profiles by mutableStateOf(store.get("profiles")?.lines()?.mapNotNull(ConnectionProfile::decode).orEmpty()); private set
     private var selectedId by mutableStateOf(store.get("selected"))
 
     var mode by mutableStateOf(store.get("mode")?.let { runCatching { ConnectMode.valueOf(it) }.getOrNull() } ?: ConnectMode.Vpn); private set
@@ -75,8 +108,8 @@ class AppModel(
     /** What the user picked; may be [DnsChoice.AUTO]. */
     val dnsSelection: DnsChoice get() = dnsChoices.firstOrNull { it.id == dnsId } ?: DnsChoice.AUTO
 
-    /** The resolver actually used: Automatic resolves to the fastest measured provider. */
-    val dnsInUse: DnsChoice get() = dnsSelection.takeIf { it.primary != null } ?: fastestDns
+    /** The resolver actually used: a protection level decides it, else Automatic means the fastest measured provider. */
+    val dnsInUse: DnsChoice get() = protection.dns ?: dnsSelection.takeIf { it.primary != null } ?: fastestDns
 
     /** The quickest of the built-in providers (what Automatic uses). */
     val fastestDns: DnsChoice
@@ -91,12 +124,17 @@ class AppModel(
     /** Only our own measurement: the list's ping is taken from its side of the world, not the user's. */
     fun latencyOf(s: Server): Int? = measured[s.id]
 
+    /** The servers that offer the protocol chosen in Settings. */
+    val usableServers: List<Server> get() = servers.filter(protocol::matches)
+
+    fun serverCount(p: VpnProtocol) = servers.count(p::matches)
+
     /** The server the user picked, or the fastest one we know of. */
     val selected: Server?
-        get() = servers.firstOrNull { it.id == selectedId } ?: fastest
+        get() = usableServers.firstOrNull { it.id == selectedId } ?: fastest
 
     val fastest: Server?
-        get() = byLatency().firstOrNull() ?: servers.firstOrNull()
+        get() = ranked().firstOrNull()
 
     /** Servers that refused us this session; automatic picks skip them. */
     private val failing = mutableStateMapOf<String, Boolean>()
@@ -104,17 +142,158 @@ class AppModel(
     private var fallbacks = ArrayDeque<Server>()
     private var attempting: Server? = null
 
-    private fun byLatency(): List<Server> {
-        val measuredServers = servers.filter { latencyOf(it) != null }.sortedBy { latencyOf(it)!! }
-        return measuredServers.filter { it.id !in failing }.ifEmpty { measuredServers }
+    /** Fastest first. UDP servers can't be timed, so they and other unmeasured ones follow in list order. */
+    private fun ranked(): List<Server> {
+        val (timed, untimed) = usableServers.partition { latencyOf(it) != null }
+        val all = timed.sortedBy { latencyOf(it)!! } + untimed
+        return all.filter { it.id !in failing }.ifEmpty { all }
     }
 
-    val isAutoPick get() = servers.none { it.id == selectedId }
+    val isAutoPick get() = usableServers.none { it.id == selectedId }
 
     fun finishOnboarding() { onboarded = true; store.put("onboarded", "1") }
     fun replayOnboarding() { onboarded = false; store.put("onboarded", null) }
     fun updateTheme(t: ThemeMode) { theme = t; store.put("theme", t.name) }
-    fun updateProtocol(p: VpnProtocol) { protocol = p; store.put("protocol", p.name) }
+
+    fun updateProtocol(p: VpnProtocol) {
+        protocol = p
+        store.put("protocol", p.name)
+        // Move off the current server only if it doesn't offer the new protocol.
+        val live = when (val s = engine.state.value) {
+            is VpnState.Connected -> s.server
+            is VpnState.Connecting -> s.server
+            is VpnState.Blocked -> s.server
+            else -> null
+        }
+        if (mode == ConnectMode.Vpn && live != null && !p.matches(live)) connectNow()
+    }
+
+    fun updateSplitTunnel(s: SplitTunnel) {
+        if (s == splitTunnel) return
+        // A mode with no apps routes like Off, so moving between those needs no reconnect.
+        val routingChanged = s.isActive != splitTunnel.isActive || s.isActive
+        splitTunnel = s
+        store.put("splitMode", s.mode.name)
+        store.put("splitApps", s.apps.sorted().joinToString("|"))
+        engine.setSplitTunnel(s)
+        if (routingChanged && mode == ConnectMode.Vpn) reconnectIfActive()
+    }
+
+    fun updateProtection(p: Protection) {
+        if (p == protection) return
+        protection = p
+        store.put("protection", p.name)
+        reconnectIfActive()
+    }
+
+    /** Adds a domain to the user's own block list. Returns false if it isn't a domain or the list is full. */
+    fun addBlockedDomain(text: String): Boolean {
+        val domain = normalizeDomain(text) ?: return false
+        if (domain !in blockedDomains && blockedDomains.size >= MAX_BLOCKED_DOMAINS) return false
+        writeBlockedDomains(blockedDomains + domain)
+        return true
+    }
+
+    fun removeBlockedDomain(domain: String) = writeBlockedDomains(blockedDomains - domain)
+
+    private fun writeBlockedDomains(domains: Set<String>) {
+        if (domains == blockedDomains) return
+        blockedDomains = domains
+        store.put("blockedDomains", domains.sorted().joinToString("|"))
+        engine.setBlockedDomains(domains)
+        // DNS only swaps the list without dropping; Full VPN doesn't use it.
+        if (mode == ConnectMode.DnsOnly) reconnectIfActive()
+    }
+
+    fun updateAllowLocalNetwork(v: Boolean) {
+        if (v == allowLocalNetwork) return
+        allowLocalNetwork = v
+        store.put("allowLocalNetwork", if (v) "1" else "0")
+        engine.setAllowLocalNetwork(v)
+        if (mode == ConnectMode.Vpn) reconnectIfActive()
+    }
+
+    // Connection profiles
+
+    /** The saved profile that matches the current settings, if any. */
+    val activeProfile: ConnectionProfile?
+        get() = profiles.firstOrNull {
+            it.mode == mode && it.serverId == selectedId && it.protocol == protocol && it.dnsId == dnsId && it.protection == protection
+        }
+
+    /** Saves the current settings under [name], replacing a profile of the same name. */
+    fun saveProfile(name: String): Boolean {
+        val clean = ConnectionProfile.cleanName(name)
+        if (clean.isEmpty()) return false
+        val old = profiles.firstOrNull { it.name.equals(clean, ignoreCase = true) }
+        val profile = ConnectionProfile(old?.id ?: "p${System.currentTimeMillis()}", clean, mode, selectedId, protocol, dnsId, protection)
+        writeProfiles(if (old == null) profiles + profile else profiles.map { if (it === old) profile else it })
+        return true
+    }
+
+    fun deleteProfile(p: ConnectionProfile) = writeProfiles(profiles.filter { it.id != p.id })
+
+    private fun writeProfiles(list: List<ConnectionProfile>) {
+        profiles = list
+        store.put("profiles", list.joinToString("\n") { it.encode() })
+    }
+
+    /** Switches every setting at once, so a running connection changes only one time. */
+    fun applyProfile(p: ConnectionProfile) {
+        mode = p.mode; store.put("mode", p.mode.name)
+        selectedId = p.serverId; store.put("selected", p.serverId)
+        protocol = p.protocol; store.put("protocol", p.protocol.name)
+        dnsId = p.dnsId; store.put("dns", p.dnsId)
+        protection = p.protection; store.put("protection", p.protection.name)
+        reconnectIfActive()
+    }
+
+    // Auto-connect rules
+
+    private var network = NetworkKind.None
+    private var networkSsid: String? = null
+    /** The user turned the VPN off here, so rules leave it off until the network changes. */
+    private var manualOff = false
+    private var startedByRule = false
+    /** Asked to connect before the server list had loaded. */
+    private var connectWhenReady = false
+
+    fun updateAutoRules(rules: AutoConnectRules) {
+        if (rules == autoRules) return
+        autoRules = rules
+        store.put("autoWifi", if (rules.onWifi) "1" else "0")
+        store.put("autoMobile", if (rules.onMobile) "1" else "0")
+        store.put("trustedWifi", rules.trustedWifi.sorted().joinToString("\n"))
+        applyAutoRules()
+    }
+
+    fun networkChanged(kind: NetworkKind, ssid: String?) {
+        if (kind == network && ssid == networkSsid) return
+        network = kind
+        networkSsid = ssid
+        manualOff = false
+        applyAutoRules()
+    }
+
+    private fun applyAutoRules() {
+        when (autoRules.decide(network, networkSsid, killSwitch)) {
+            AutoAction.Connect -> if (!manualOff && !isActive()) {
+                startedByRule = true
+                connectOrWait()
+            }
+            AutoAction.StayOff -> {
+                connectWhenReady = false
+                if (startedByRule && isActive()) { startedByRule = false; engine.disconnect() }
+            }
+            AutoAction.Nothing -> {}
+        }
+    }
+
+    private fun connectOrWait() { if (canConnect) connectNow() else connectWhenReady = true }
+
+    /** The Quick Settings tile and the home screen widget. */
+    fun quickToggle() { if (onboarded) toggleConnection() }
+
     fun updateAutoConnect(v: Boolean) { autoConnect = v; store.put("autoConnect", if (v) "1" else "0") }
     fun updateKillSwitch(v: Boolean) { killSwitch = v; store.put("killSwitch", if (v) "1" else "0"); engine.setKillSwitch(v) }
 
@@ -150,7 +329,7 @@ class AppModel(
         when (mode) {
             ConnectMode.Vpn -> {
                 val first = selected ?: return
-                fallbacks = if (isAutoPick) ArrayDeque(byLatency().filter { it.id != first.id }.take(2)) else ArrayDeque()
+                fallbacks = if (isAutoPick) ArrayDeque(ranked().filter { it.id != first.id }.take(2)) else ArrayDeque()
                 attempting = first
                 engine.connect(first, protocol, dnsInUse)
             }
@@ -173,7 +352,17 @@ class AppModel(
     }
 
     fun toggleConnection() {
-        if (isActive()) engine.disconnect() else connectNow()
+        // A block left from while the app was closed: nothing is retrying, so the button reconnects.
+        val waitingForReconnect = engine.state.value.let { it is VpnState.Blocked && it.server == null }
+        if (isActive() && !waitingForReconnect) {
+            manualOff = true
+            startedByRule = false
+            connectWhenReady = false
+            engine.disconnect()
+        } else {
+            manualOff = false
+            connectOrWait()
+        }
     }
 
     fun refresh(thenAutoConnect: Boolean = false) {
@@ -194,7 +383,9 @@ class AppModel(
                 if (servers.isEmpty()) loadError = "Couldn't load servers. Check your internet connection."
             }
             loading = false
-            if (thenAutoConnect && autoConnect && engine.state.value is VpnState.Disconnected) connectNow()
+            val wanted = connectWhenReady || (thenAutoConnect && autoConnect)
+            connectWhenReady = false
+            if (wanted && engine.state.value is VpnState.Disconnected) connectNow()
             measureLatency()
         }
     }
@@ -211,7 +402,8 @@ class AppModel(
     }
 
     fun measureDns() {
-        val ips = (DnsChoice.PROVIDERS.mapNotNull { it.primary } + listOfNotNull(customDns.takeIf(::isIpv4))).distinct()
+        val ips = (DnsChoice.PROVIDERS.mapNotNull { it.primary } + Protection.entries.mapNotNull { it.dns?.primary } +
+            listOfNotNull(customDns.takeIf(::isIpv4))).distinct()
         for (ip in ips) scope.launch { tcpConnectMillis(ip, 53, 2500)?.let { dnsLatency[ip] = it } }
     }
 
@@ -267,6 +459,9 @@ class AppModel(
 
     fun start() {
         engine.setKillSwitch(killSwitch)
+        engine.setSplitTunnel(splitTunnel)
+        engine.setBlockedDomains(blockedDomains)
+        engine.setAllowLocalNetwork(allowLocalNetwork)
         measureDns()
         refresh(thenAutoConnect = true)
     }

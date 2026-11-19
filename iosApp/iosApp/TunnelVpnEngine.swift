@@ -25,6 +25,9 @@ final class TunnelVpnEngine: VpnEngine {
     @ObservationIgnored private var currentDns = DnsChoice.auto
     @ObservationIgnored private var currentProtocol: VpnProtocol?
     @ObservationIgnored private var killSwitch = false
+    @ObservationIgnored private var blockedDomains: Set<String> = []
+    @ObservationIgnored private var allowLocalNetwork = true
+    @ObservationIgnored private var autoRules = AutoConnectRules()
     @ObservationIgnored private var userStopped = false
     @ObservationIgnored private var wasConnected = false
     /// The tunnel has reported this attempt starting; until then a "disconnected" is the previous tunnel stopping.
@@ -60,6 +63,22 @@ final class TunnelVpnEngine: VpnEngine {
         if !on, case .blocked = state { disconnect() }
     }
 
+    func setBlockedDomains(_ domains: Set<String>) { blockedDomains = domains }
+    func setAllowLocalNetwork(_ allow: Bool) { allowLocalNetwork = allow }
+
+    func setAutoRules(_ rules: AutoConnectRules) {
+        guard rules != autoRules else { return }
+        autoRules = rules
+        Task {
+            guard let m = try? await loadManager(), m.protocolConfiguration != nil else { return }
+            // Rules already armed must change even while trusted Wi-Fi keeps the VPN off.
+            // If the user turned the VPN off they stay off until the next connection.
+            guard state.isActive || m.isOnDemandEnabled else { return }
+            applyOnDemand(to: m)
+            try? await m.saveToPreferences()
+        }
+    }
+
     func connect(_ server: Server, protocol: VpnProtocol, dns: DnsChoice) {
         guard let config = server.openVpnConfig, !config.isEmpty else {
             emit(.failed("This server has no OpenVPN settings. Pick another one."))
@@ -89,8 +108,8 @@ final class TunnelVpnEngine: VpnEngine {
         proto.providerConfiguration?["openlane.mode"] = "vpn"
         // The kill switch: iOS itself sends nothing outside the tunnel, even while it reconnects.
         proto.includeAllNetworks = killSwitch
-        proto.excludeLocalNetworks = true
-        save(proto, onDemand: killSwitch)
+        proto.excludeLocalNetworks = allowLocalNetwork
+        save(proto)
 
         timeout?.cancel()
         timeout = Task {
@@ -112,6 +131,7 @@ final class TunnelVpnEngine: VpnEngine {
         var cfg: [String: Any] = ["openlane.mode": "dns", "openlane.dns.id": dns.id,
                                   "openlane.dns.primary": primary, "openlane.dns.encrypted": dns.id != "custom"]
         if let secondary = dns.secondary { cfg["openlane.dns.secondary"] = secondary }
+        cfg["openlane.dns.blocked"] = blockedDomains.sorted()
 
         // Already on in DNS only: tell the running tunnel to switch resolver without dropping.
         if switching, case let .connected(_, since, _, _) = state, let m = manager,
@@ -131,7 +151,7 @@ final class TunnelVpnEngine: VpnEngine {
         proto.providerBundleIdentifier = Self.extensionId
         proto.serverAddress = "DNS only"
         proto.providerConfiguration = cfg
-        save(proto, onDemand: false)
+        save(proto)
     }
 
     func disconnect() {
@@ -163,7 +183,7 @@ final class TunnelVpnEngine: VpnEngine {
             timeout?.cancel()
             wasConnected = true
             if !isConnected {
-                if state == .disconnected { resume() }
+                if state == .disconnected || (current == nil && !dnsMode) { resume() }
                 emit(.connected(server: dnsMode ? nil : current, since: manager?.connection.connectedDate ?? .now,
                                 protocol: dnsMode ? nil : currentProtocol, dns: currentDns))
             }
@@ -180,7 +200,8 @@ final class TunnelVpnEngine: VpnEngine {
                 emit(.disconnected)
             } else if case .connecting = state, !wasConnected {
                 emit(.failed(failure()))
-            } else if isConnected || isBlocked {
+            } else if isConnected || isBlocked || isConnecting {
+                // Includes iOS turning the VPN off on trusted Wi-Fi.
                 emit(.disconnected)
             }
             wasConnected = false
@@ -191,13 +212,14 @@ final class TunnelVpnEngine: VpnEngine {
 
     private var isConnected: Bool { if case .connected = state { true } else { false } }
     private var isBlocked: Bool { if case .blocked = state { true } else { false } }
+    private var isConnecting: Bool { if case .connecting = state { true } else { false } }
 
     /// The app opened while the tunnel was already running: work out which mode it's in.
     private func resume() {
         guard let cfg = (manager?.protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration else { return }
         dnsMode = (cfg["openlane.mode"] as? String) == "dns"
         if dnsMode, let id = cfg["openlane.dns.id"] as? String {
-            currentDns = DnsChoice.providers.first { $0.id == id }
+            currentDns = DnsChoice.known.first { $0.id == id }
                 ?? (cfg["openlane.dns.primary"] as? String).map(DnsChoice.custom) ?? currentDns
         }
     }
@@ -245,22 +267,41 @@ final class TunnelVpnEngine: VpnEngine {
         return m
     }
 
-    private func save(_ proto: NETunnelProviderProtocol, onDemand: Bool) {
+    /// Hands the rules to iOS, which follows them even while the app is closed.
+    private func applyOnDemand(to m: NETunnelProviderManager) {
+        let plan = autoRules.onDemandPlan(killSwitch: killSwitch && !dnsMode)
+        m.onDemandRules = plan.isEmpty ? nil : plan.map { step in
+            switch step {
+            case let .disconnect(ssids):
+                let rule = NEOnDemandRuleDisconnect()
+                rule.interfaceTypeMatch = .wiFi
+                rule.ssidMatch = ssids
+                return rule
+            case let .connect(network):
+                let rule = NEOnDemandRuleConnect()
+                rule.interfaceTypeMatch = switch network {
+                case .wifi: .wiFi
+                case .cellular: .cellular
+                case .any: .any
+                }
+                return rule
+            case .ignoreOthers:
+                let rule = NEOnDemandRuleIgnore()
+                rule.interfaceTypeMatch = .any
+                return rule
+            }
+        }
+        m.isOnDemandEnabled = !plan.isEmpty
+    }
+
+    private func save(_ proto: NETunnelProviderProtocol) {
         Task {
             do {
                 let m = try await loadManager()
                 m.protocolConfiguration = proto
                 m.localizedDescription = "Openlane"
                 m.isEnabled = true
-                if onDemand {
-                    let rule = NEOnDemandRuleConnect()
-                    rule.interfaceTypeMatch = .any
-                    m.onDemandRules = [rule]
-                    m.isOnDemandEnabled = true
-                } else {
-                    m.onDemandRules = nil
-                    m.isOnDemandEnabled = false
-                }
+                applyOnDemand(to: m)
                 try await m.saveToPreferences()
                 // Reload after saving, or the first start fails.
                 try await m.loadFromPreferences()

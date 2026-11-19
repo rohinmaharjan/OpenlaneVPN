@@ -2,8 +2,14 @@ package com.openlane.vpn
 
 import com.openlane.vpn.data.KeyValueStore
 import com.openlane.vpn.data.ServerSource
+import com.openlane.vpn.model.AppRouting
+import com.openlane.vpn.model.AutoConnectRules
 import com.openlane.vpn.model.DnsChoice
+import com.openlane.vpn.model.NetworkKind
+import com.openlane.vpn.model.Protection
 import com.openlane.vpn.model.Server
+import com.openlane.vpn.model.SplitMode
+import com.openlane.vpn.model.SplitTunnel
 import com.openlane.vpn.model.VpnProtocol
 import com.openlane.vpn.vpn.Traffic
 import com.openlane.vpn.vpn.VpnEngine
@@ -15,6 +21,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.TimeSource
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -35,8 +42,12 @@ class FallbackTest {
         override val state = MutableStateFlow<VpnState>(VpnState.Disconnected)
         override val traffic = MutableStateFlow(Traffic())
         val tried = mutableListOf<String>()
+        var split: SplitTunnel? = null
+        override fun setSplitTunnel(split: SplitTunnel) { this.split = split }
+        var lastDns: DnsChoice? = null
         override fun connect(server: Server, protocol: VpnProtocol, dns: DnsChoice) {
             tried += server.id
+            lastDns = dns
             state.value = VpnState.Connecting(server, "Reaching server")
         }
         override fun connectDnsOnly(dns: DnsChoice) {}
@@ -48,11 +59,160 @@ class FallbackTest {
         }
     }
 
-    private fun server(id: String) = Server(
+    @Test fun `protection decides the dns and reconnects a running vpn`() = runTest(UnconfinedTestDispatcher()) {
+        val (model, engine) = setup(backgroundScope)
+        model.toggleConnection()
+        engine.succeed()
+        model.updateProtection(Protection.Family)
+        assertEquals("94.140.14.15", model.dnsInUse.primary)
+        assertEquals("94.140.14.15", engine.lastDns?.primary)
+        assertEquals(2, engine.tried.size)
+    }
+
+    @Test fun `a profile restores settings with one reconnect`() = runTest(UnconfinedTestDispatcher()) {
+        val (model, engine) = setup(backgroundScope)
+        model.updateProtection(Protection.Malware)
+        assertTrue(model.saveProfile("Safe"))
+        val saved = model.profiles.single()
+        assertEquals(saved.id, model.activeProfile?.id)
+        model.updateProtection(Protection.Off)
+        assertEquals(null, model.activeProfile)
+        model.toggleConnection()
+        engine.succeed()
+        model.applyProfile(saved)
+        assertEquals(Protection.Malware, model.protection)
+        assertEquals(2, engine.tried.size)
+    }
+
+    @Test fun `rules connect but leave a manual disconnect alone until the network changes`() = runTest(UnconfinedTestDispatcher()) {
+        val (model, engine) = setup(backgroundScope)
+        model.updateAutoRules(AutoConnectRules(onWifi = true))
+        model.networkChanged(NetworkKind.Wifi, "Cafe")
+        assertEquals(1, engine.tried.size)
+        engine.succeed()
+        model.toggleConnection()
+        model.networkChanged(NetworkKind.Wifi, "Cafe")
+        assertEquals(1, engine.tried.size)
+        model.networkChanged(NetworkKind.Wifi, "Hotel")
+        assertEquals(2, engine.tried.size)
+    }
+
+    @Test fun `trusted wifi turns off only what a rule started`() = runTest(UnconfinedTestDispatcher()) {
+        val (model, engine) = setup(backgroundScope)
+        model.updateKillSwitch(false)
+        model.updateAutoRules(AutoConnectRules(onWifi = true, trustedWifi = setOf("Home")))
+        model.networkChanged(NetworkKind.Wifi, "Cafe")
+        engine.succeed()
+        model.networkChanged(NetworkKind.Wifi, "Home")
+        assertEquals(VpnState.Disconnected, engine.state.value)
+        model.toggleConnection()
+        engine.succeed()
+        model.networkChanged(NetworkKind.Mobile, null)
+        model.networkChanged(NetworkKind.Wifi, "Home")
+        assertTrue(engine.state.value is VpnState.Connected)
+    }
+
+    private fun server(id: String, protocol: VpnProtocol = VpnProtocol.OpenVpnTcp) = Server(
         id = id, countryCode = "JP", country = id, host = id, ip = "192.0.2.1", tcpPort = null,
-        reportedPingMs = null, speedMbps = 1.0, sessions = 1, score = 1, protocols = setOf(VpnProtocol.OpenVpnTcp),
+        reportedPingMs = null, speedMbps = 1.0, sessions = 1, score = 1, protocols = setOf(protocol),
         openVpnConfig = "client", operator = "",
     )
+
+    /** TCP servers t1 and t2 are timed; UDP servers u1 and u2 can't be. */
+    private fun mixedSetup(scope: CoroutineScope, store: MemoryStore = MemoryStore()): Pair<AppModel, FakeEngine> {
+        val engine = FakeEngine()
+        val list = listOf(
+            server("u1", VpnProtocol.OpenVpnUdp), server("t1"), server("u2", VpnProtocol.OpenVpnUdp), server("t2"),
+        )
+        val model = AppModel(store, engine, FakeSource(list), scope)
+        model.refresh()
+        model.measured["t1"] = 50
+        model.measured["t2"] = 60
+        return model to engine
+    }
+
+    @Test
+    fun protocolLimitsTheServersAndFallbacks() = runTest(UnconfinedTestDispatcher()) {
+        val (model, engine) = mixedSetup(backgroundScope)
+        assertEquals("t1", model.selected?.id)
+        model.updateProtocol(VpnProtocol.OpenVpnUdp)
+        assertEquals(listOf("u1", "u2"), model.usableServers.map { it.id })
+        model.toggleConnection()
+        engine.fail()
+        assertEquals(listOf("u1", "u2"), engine.tried)
+    }
+
+    @Test
+    fun aPickedServerReturnsWhenItsProtocolDoes() = runTest(UnconfinedTestDispatcher()) {
+        val (model, _) = mixedSetup(backgroundScope)
+        model.select(model.servers.first { it.id == "t2" })
+        model.updateProtocol(VpnProtocol.OpenVpnUdp)
+        assertEquals("u1", model.selected?.id)
+        assertEquals(true, model.isAutoPick)
+        model.updateProtocol(VpnProtocol.Auto)
+        assertEquals("t2", model.selected?.id)
+    }
+
+    @Test
+    fun changingProtocolReconnectsOnlyWhenTheServerNoLongerFits() = runTest(UnconfinedTestDispatcher()) {
+        val (model, engine) = mixedSetup(backgroundScope)
+        model.toggleConnection()
+        engine.succeed()
+        model.updateProtocol(VpnProtocol.OpenVpnTcp)
+        assertEquals(listOf("t1"), engine.tried)
+        model.updateProtocol(VpnProtocol.OpenVpnUdp)
+        assertEquals(listOf("t1", "u1"), engine.tried)
+    }
+
+    @Test
+    fun aSavedWireGuardChoiceBecomesAutomatic() = runTest(UnconfinedTestDispatcher()) {
+        val store = MemoryStore().apply { map["protocol"] = "WireGuard" }
+        val (model, _) = mixedSetup(backgroundScope, store)
+        assertEquals(VpnProtocol.Auto, model.protocol)
+    }
+
+    @Test
+    fun splitTunnelIsSavedSentToTheEngineAndReconnects() = runTest(UnconfinedTestDispatcher()) {
+        val store = MemoryStore()
+        val (model, engine) = mixedSetup(backgroundScope, store)
+        model.toggleConnection()
+        engine.succeed()
+        model.updateSplitTunnel(SplitTunnel(SplitMode.Only)) // no apps: routes the same, so no reconnect
+        assertEquals(listOf("t1"), engine.tried)
+        val split = SplitTunnel(SplitMode.Exclude, setOf("com.example.bank"))
+        model.updateSplitTunnel(split)
+        assertEquals(split, engine.split)
+        assertEquals(listOf("t1", "t1"), engine.tried)
+        model.updateSplitTunnel(split) // unchanged: no second reconnect
+        assertEquals(2, engine.tried.size)
+        assertEquals(split, mixedSetup(backgroundScope, store).first.splitTunnel)
+    }
+
+    @Test
+    fun splitRoutingKeepsOpenlaneAbleToReconnect() {
+        val me = "com.openlane.vpn"
+        val off = SplitTunnel()
+        assertEquals(AppRouting(emptySet(), true), off.tunnelRouting(me))
+        assertEquals(AppRouting(setOf(me), true), off.killSwitchRouting(me))
+
+        val exclude = SplitTunnel(SplitMode.Exclude, setOf("a"))
+        assertEquals(AppRouting(setOf("a"), true), exclude.tunnelRouting(me))
+        assertEquals(AppRouting(setOf("a", me), true), exclude.killSwitchRouting(me))
+
+        val only = SplitTunnel(SplitMode.Only, setOf("a"))
+        assertEquals(AppRouting(setOf("a", me), false), only.tunnelRouting(me))
+        assertEquals(AppRouting(setOf("a"), false), only.killSwitchRouting(me))
+    }
+
+    @Test
+    fun splitModesWithNoAppsProtectEverything() {
+        val me = "com.openlane.vpn"
+        for (mode in SplitMode.entries) {
+            val split = SplitTunnel(mode)
+            assertEquals(AppRouting(emptySet(), true), split.tunnelRouting(me))
+            assertEquals(AppRouting(setOf(me), true), split.killSwitchRouting(me))
+        }
+    }
 
     /** Servers a..e, measured fastest first. */
     private fun setup(scope: CoroutineScope): Pair<AppModel, FakeEngine> {

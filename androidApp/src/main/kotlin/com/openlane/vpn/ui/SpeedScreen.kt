@@ -147,6 +147,7 @@ fun SpeedScreen(model: AppModel, openLocations: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(24.dp))
+                NavigationBarSpacer()
             }
         }
     }

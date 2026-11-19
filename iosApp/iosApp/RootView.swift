@@ -1,6 +1,7 @@
 import OpenlaneKit
 import StoreKit
 import SwiftUI
+import WidgetKit
 
 enum AppTab: Hashable { case connect, locations, speed, settings }
 
@@ -23,7 +24,14 @@ struct RootView: View {
                 .preferredColorScheme(model.theme.colorScheme)
         }
         .preferredColorScheme(model.theme.colorScheme)
-        .task { await model.start() }
+        .task {
+            QuickAction.setHandler { [model] in model.quickToggle() }
+            await model.start()
+        }
+        .onChange(of: model.engine.state, initial: true) { _, state in
+            SharedStatus.write(active: state.isActive, text: state.statusText)
+            WidgetCenter.shared.reloadAllTimelines()
+        }
         .onChange(of: model.askForReview) { _, ask in
             guard ask else { return }
             model.reviewRequested()

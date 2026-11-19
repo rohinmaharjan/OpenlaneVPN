@@ -2,15 +2,28 @@ package com.openlane.vpn.vpn
 
 import com.openlane.vpn.model.DnsChoice
 import com.openlane.vpn.model.Server
+import com.openlane.vpn.model.SplitTunnel
 import com.openlane.vpn.model.VpnProtocol
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.time.TimeMark
 
+/** The [VpnState.Connecting] step while the tunnel is paused from its notification. */
+const val PAUSED = "Paused"
+
 sealed interface VpnState {
     data object Disconnected : VpnState
     /** [server] is null in DNS-only mode. */
-    data class Connecting(val server: Server?, val step: String) : VpnState
-    data class Connected(val server: Server?, val since: TimeMark, val protocol: VpnProtocol?, val dns: DnsChoice) : VpnState
+    data class Connecting(val server: Server?, val step: String) : VpnState {
+        val paused get() = step == PAUSED
+    }
+    /** [lockdown]: Android's "Block connections without VPN" is on, so DNS only leaves no internet. */
+    data class Connected(
+        val server: Server?,
+        val since: TimeMark,
+        val protocol: VpnProtocol?,
+        val dns: DnsChoice,
+        val lockdown: Boolean = false,
+    ) : VpnState
     data object Disconnecting : VpnState
     data class Failed(val reason: String) : VpnState
     /** The VPN dropped and the kill switch is holding all traffic while it reconnects. */
@@ -31,6 +44,12 @@ interface VpnEngine {
     fun disconnect()
     /** Kill switch: when the VPN drops, block the internet until it's back. */
     fun setKillSwitch(on: Boolean) {}
+    /** Which apps the next Full VPN connection carries. */
+    fun setSplitTunnel(split: SplitTunnel) {}
+    /** The user's own block list, answered inside the DNS only tunnel. */
+    fun setBlockedDomains(domains: Set<String>) {}
+    /** Whether the next Full VPN connection leaves printers, casting and other local devices reachable. */
+    fun setAllowLocalNetwork(allow: Boolean) {}
     /** Opens the system's VPN settings (Always-on and Block connections without VPN). Null when there are none. */
     val openSystemVpnSettings: (() -> Unit)? get() = null
 }

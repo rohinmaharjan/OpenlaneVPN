@@ -24,6 +24,13 @@
 		AA00000000000000000001B5 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001F5 /* SettingsView.swift */; };
 		AA00000000000000000001B6 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000001F6 /* OnboardingView.swift */; };
 		AA00000000000000000001BK /* OpenlaneKit in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000D3 /* OpenlaneKit */; };
+		AA00000000000000000002B0 /* FeatureViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000002F0 /* FeatureViews.swift */; };
+		AA00000000000000000002B1 /* ToggleVpnIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000002F1 /* ToggleVpnIntent.swift */; };
+		AA00000000000000000002B2 /* ToggleVpnIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000002F1 /* ToggleVpnIntent.swift */; };
+		AA00000000000000000002B3 /* OpenlaneWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000002F2 /* OpenlaneWidget.swift */; };
+		AA00000000000000000002B4 /* OpenlaneKit in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000D4 /* OpenlaneKit */; };
+		AA00000000000000000002B5 /* OpenlaneKit in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000D5 /* OpenlaneKit */; };
+		AA00000000000000000002B6 /* OpenlaneWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AA00000000000000000002F5 /* OpenlaneWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -45,6 +52,12 @@
 		AA00000000000000000001F4 /* SpeedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeedView.swift; sourceTree = "<group>"; };
 		AA00000000000000000001F5 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		AA00000000000000000001F6 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
+		AA00000000000000000002F0 /* FeatureViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeatureViews.swift; sourceTree = "<group>"; };
+		AA00000000000000000002F1 /* ToggleVpnIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToggleVpnIntent.swift; sourceTree = "<group>"; };
+		AA00000000000000000002F2 /* OpenlaneWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenlaneWidget.swift; sourceTree = "<group>"; };
+		AA00000000000000000002F3 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		AA00000000000000000002F4 /* OpenlaneWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = OpenlaneWidget.entitlements; sourceTree = "<group>"; };
+		AA00000000000000000002F5 /* OpenlaneWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = OpenlaneWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -64,6 +77,15 @@
 			files = (
 				AA00000000000000000000B8 /* TunnelKitOpenVPNAppExtension in Frameworks */,
 				AA00000000000000000000B9 /* NetworkExtension.framework in Frameworks */,
+				AA00000000000000000002B4 /* OpenlaneKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA00000000000000000002P2 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA00000000000000000002B5 /* OpenlaneKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -77,6 +99,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				AA00000000000000000000B5 /* OpenlaneTunnel.appex in Embed Foundation Extensions */,
+				AA00000000000000000002B6 /* OpenlaneWidget.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -91,6 +114,13 @@
 			remoteGlobalIDString = AA00000000000000000000T2;
 			remoteInfo = OpenlaneTunnel;
 		};
+		AA00000000000000000002X1 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA00000000000000000000R1 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AA00000000000000000000T3;
+			remoteInfo = OpenlaneWidget;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXTargetDependency section */
@@ -98,6 +128,11 @@
 			isa = PBXTargetDependency;
 			target = AA00000000000000000000T2 /* OpenlaneTunnel */;
 			targetProxy = AA00000000000000000000X1 /* PBXContainerItemProxy */;
+		};
+		AA00000000000000000002X2 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AA00000000000000000000T3 /* OpenlaneWidget */;
+			targetProxy = AA00000000000000000002X1 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -107,6 +142,7 @@
 			children = (
 				AA00000000000000000000G2 /* iosApp */,
 				AA00000000000000000000G4 /* OpenlaneTunnel */,
+				AA00000000000000000000G6 /* OpenlaneWidget */,
 				AA00000000000000000000G5 /* Frameworks */,
 				AA00000000000000000000G3 /* Products */,
 			);
@@ -123,6 +159,8 @@
 				AA00000000000000000001F4 /* SpeedView.swift */,
 				AA00000000000000000001F5 /* SettingsView.swift */,
 				AA00000000000000000001F6 /* OnboardingView.swift */,
+				AA00000000000000000002F0 /* FeatureViews.swift */,
+				AA00000000000000000002F1 /* ToggleVpnIntent.swift */,
 				AA00000000000000000000F6 /* TunnelVpnEngine.swift */,
 				AA00000000000000000000F3 /* Info.plist */,
 				AA00000000000000000000F4 /* iosApp.entitlements */,
@@ -135,6 +173,7 @@
 			children = (
 				AA00000000000000000000F5 /* iosApp.app */,
 				AA00000000000000000000F7 /* OpenlaneTunnel.appex */,
+				AA00000000000000000002F5 /* OpenlaneWidget.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -148,6 +187,16 @@
 				AA00000000000000000000FB /* OpenlaneTunnel.entitlements */,
 			);
 			path = OpenlaneTunnel;
+			sourceTree = "<group>";
+		};
+		AA00000000000000000000G6 /* OpenlaneWidget */ = {
+			isa = PBXGroup;
+			children = (
+				AA00000000000000000002F2 /* OpenlaneWidget.swift */,
+				AA00000000000000000002F3 /* Info.plist */,
+				AA00000000000000000002F4 /* OpenlaneWidget.entitlements */,
+			);
+			path = OpenlaneWidget;
 			sourceTree = "<group>";
 		};
 		AA00000000000000000000G5 /* Frameworks */ = {
@@ -174,6 +223,7 @@
 			);
 			dependencies = (
 				AA00000000000000000000X2 /* PBXTargetDependency */,
+				AA00000000000000000002X2 /* PBXTargetDependency */,
 			);
 			name = iosApp;
 			packageProductDependencies = (
@@ -198,9 +248,29 @@
 			name = OpenlaneTunnel;
 			packageProductDependencies = (
 				AA00000000000000000000D2 /* TunnelKitOpenVPNAppExtension */,
+				AA00000000000000000000D4 /* OpenlaneKit */,
 			);
 			productName = OpenlaneTunnel;
 			productReference = AA00000000000000000000F7 /* OpenlaneTunnel.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		AA00000000000000000000T3 /* OpenlaneWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA00000000000000000000L4 /* Build configuration list for PBXNativeTarget "OpenlaneWidget" */;
+			buildPhases = (
+				AA00000000000000000002P1 /* Sources */,
+				AA00000000000000000002P2 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = OpenlaneWidget;
+			packageProductDependencies = (
+				AA00000000000000000000D5 /* OpenlaneKit */,
+			);
+			productName = OpenlaneWidget;
+			productReference = AA00000000000000000002F5 /* OpenlaneWidget.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
@@ -232,6 +302,7 @@
 			targets = (
 				AA00000000000000000000T1 /* iosApp */,
 				AA00000000000000000000T2 /* OpenlaneTunnel */,
+				AA00000000000000000000T3 /* OpenlaneWidget */,
 			);
 		};
 /* End PBXProject section */
@@ -260,6 +331,8 @@
 				AA00000000000000000001B4 /* SpeedView.swift in Sources */,
 				AA00000000000000000001B5 /* SettingsView.swift in Sources */,
 				AA00000000000000000001B6 /* OnboardingView.swift in Sources */,
+				AA00000000000000000002B0 /* FeatureViews.swift in Sources */,
+				AA00000000000000000002B1 /* ToggleVpnIntent.swift in Sources */,
 				AA00000000000000000000B3 /* TunnelVpnEngine.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -270,6 +343,15 @@
 			files = (
 				AA00000000000000000000B6 /* PacketTunnelProvider.swift in Sources */,
 				AA00000000000000000000B7 /* DnsTunnel.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA00000000000000000002P1 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA00000000000000000002B3 /* OpenlaneWidget.swift in Sources */,
+				AA00000000000000000002B2 /* ToggleVpnIntent.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -399,6 +481,46 @@
 			};
 			name = Release;
 		};
+		AA00000000000000000000C7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = OpenlaneWidget/OpenlaneWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 2Y69DCQACD;
+				INFOPLIST_FILE = OpenlaneWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.eynoratech.openlanevpn.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		AA00000000000000000000C8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = OpenlaneWidget/OpenlaneWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 2Y69DCQACD;
+				INFOPLIST_FILE = OpenlaneWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.eynoratech.openlanevpn.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -429,6 +551,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		AA00000000000000000000L4 /* Build configuration list for PBXNativeTarget "OpenlaneWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA00000000000000000000C7 /* Debug */,
+				AA00000000000000000000C8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -452,6 +583,14 @@
 			productName = TunnelKitOpenVPNAppExtension;
 		};
 		AA00000000000000000000D3 /* OpenlaneKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = OpenlaneKit;
+		};
+		AA00000000000000000000D4 /* OpenlaneKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = OpenlaneKit;
+		};
+		AA00000000000000000000D5 /* OpenlaneKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = OpenlaneKit;
 		};

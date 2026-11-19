@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -62,6 +63,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.openlane.vpn.AppModel
 import com.openlane.vpn.model.ConnectMode
 import com.openlane.vpn.model.DnsChoice
+import com.openlane.vpn.model.Protection
 import com.openlane.vpn.vpn.VpnState
 import kotlinx.coroutines.delay
 
@@ -111,12 +113,19 @@ fun ConnectScreen(model: AppModel, openLocations: () -> Unit, openDns: () -> Uni
                 AnimatedVisibility(!dnsMode && model.vpnLooksSlow && phase == Phase.Off) {
                     SlowHint { model.updateMode(ConnectMode.DnsOnly) }
                 }
+                AnimatedVisibility(dnsMode && (state as? VpnState.Connected)?.lockdown == true) {
+                    LockdownHint(model.engine.openSystemVpnSettings)
+                }
 
                 Spacer(Modifier.height(28.dp))
                 Text(
                     when (phase) {
                         Phase.On -> if (dnsMode) "Secure DNS on" else "Protected"
-                        Phase.Busy -> if (state is VpnState.Disconnecting) "Disconnecting" else "Connecting"
+                        Phase.Busy -> when {
+                            state is VpnState.Disconnecting -> "Disconnecting"
+                            (state as? VpnState.Connecting)?.paused == true -> "Paused"
+                            else -> "Connecting"
+                        }
                         Phase.Failed -> if (state is VpnState.Blocked) "Internet blocked" else "Couldn't connect"
                         Phase.Off -> "Not protected"
                     },
@@ -131,9 +140,9 @@ fun ConnectScreen(model: AppModel, openLocations: () -> Unit, openDns: () -> Uni
                 Text(
                     when (val s = state) {
                         is VpnState.Connected -> formatDuration(seconds)
-                        is VpnState.Connecting -> "${s.step}…"
+                        is VpnState.Connecting -> if (s.paused) "No internet until you resume it from the notification" else "${s.step}…"
                         is VpnState.Failed -> s.reason
-                        is VpnState.Blocked -> "VPN dropped. Kill switch is on, reconnecting…"
+                        is VpnState.Blocked -> if (s.server == null) "VPN dropped. Internet stays blocked until you reconnect" else "VPN dropped. Kill switch is on, reconnecting…"
                         VpnState.Disconnecting -> if (dnsMode) "Turning off secure DNS…" else "Closing the tunnel…"
                         VpnState.Disconnected -> if (dnsMode) "Encrypts lookups only. Lighter than a full VPN" else "Tap to connect your device"
                     },
@@ -160,6 +169,7 @@ fun ConnectScreen(model: AppModel, openLocations: () -> Unit, openDns: () -> Uni
                 Spacer(Modifier.height(12.dp))
                 if (dnsMode) DnsCard(model, openDns) else ServerCard(model, state, openLocations)
                 Spacer(Modifier.height(24.dp))
+                NavigationBarSpacer()
             }
         }
     }
@@ -261,6 +271,10 @@ private fun ServerCard(model: AppModel, state: VpnState, openLocations: () -> Un
                     },
                 )
             },
+            // "Protected" doesn't cover every app while split tunneling is on, so say so here.
+            supportingContent = if (model.splitTunnel.isActive) {
+                { Text(splitSummary(model.splitTunnel)) }
+            } else null,
             leadingContent = { if (s != null) Flag(s.countryCode) },
             trailingContent = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -278,7 +292,15 @@ private fun DnsCard(model: AppModel, openDns: () -> Unit) {
     val d = model.dnsInUse
     OutlinedCard(onClick = openDns, modifier = Modifier.fillMaxWidth()) {
         ListItem(
-            overlineContent = { Text(if (model.dnsSelection == DnsChoice.AUTO) "DNS · fastest" else "DNS") },
+            overlineContent = {
+                Text(
+                    when {
+                        model.protection != Protection.Off -> "DNS · protection on"
+                        model.dnsSelection == DnsChoice.AUTO -> "DNS · fastest"
+                        else -> "DNS"
+                    },
+                )
+            },
             headlineContent = { Text("${d.name}  ${d.primary.orEmpty()}", maxLines = 1) },
             leadingContent = { Icon(Icons.Rounded.Dns, null, tint = MaterialTheme.colorScheme.primary) },
             trailingContent = {
@@ -287,6 +309,19 @@ private fun DnsCard(model: AppModel, openDns: () -> Unit) {
                     Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
                 }
             },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        )
+    }
+}
+
+@Composable
+private fun LockdownHint(openSettings: (() -> Unit)?) {
+    OutlinedCard(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        ListItem(
+            headlineContent = { Text("No internet with DNS only") },
+            supportingContent = { Text("Android's \"Block connections without VPN\" is on. Turn it off, or use Full VPN.") },
+            leadingContent = { Icon(Icons.Rounded.WifiOff, null, tint = MaterialTheme.colorScheme.error) },
+            trailingContent = openSettings?.let { open -> { TextButton(onClick = open) { Text("Settings") } } },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         )
     }

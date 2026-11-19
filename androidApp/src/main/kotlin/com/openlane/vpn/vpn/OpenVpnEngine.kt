@@ -6,16 +6,22 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.ApplicationInfo
 import android.net.VpnService
+import android.os.Bundle
 import android.os.IBinder
 import android.provider.Settings
 import com.openlane.vpn.model.DnsChoice
 import com.openlane.vpn.model.Server
+import com.openlane.vpn.model.SplitTunnel
 import com.openlane.vpn.model.VpnProtocol
 import de.blinkt.openvpn.VpnProfile
 import de.blinkt.openvpn.core.ConfigParser
 import de.blinkt.openvpn.core.ConnectionStatus
 import de.blinkt.openvpn.core.IOpenVPNServiceInternal
+import de.blinkt.openvpn.core.IServiceStatus
+import de.blinkt.openvpn.core.IStatusCallbacks
+import de.blinkt.openvpn.core.LogItem
 import de.blinkt.openvpn.core.OpenVPNService
+import de.blinkt.openvpn.core.OpenVPNStatusService
 import de.blinkt.openvpn.core.ProfileManager
 import de.blinkt.openvpn.core.VPNLaunchHelper
 import de.blinkt.openvpn.core.VpnStatus
@@ -44,7 +50,11 @@ class OpenVpnEngine(
     private val _state = MutableStateFlow<VpnState>(VpnState.Disconnected)
     private val _traffic = MutableStateFlow(Traffic())
     private var inDnsOnly = false
-    private var dnsCounter: Job? = null
+    private var dnsStatus = DnsVpnService.Status.Off
+    private val dnsLink = GuardLink(context, DnsVpnService::class.java, ::onDnsState)
+    private val killSwitchLink = GuardLink(context, KillSwitchService::class.java, ::onKillSwitchState)
+    private var blockIsUp = false
+    private var watchIsUp = false
 
     override val state: StateFlow<VpnState> = _state
     override val traffic: StateFlow<Traffic> = _traffic
@@ -64,7 +74,37 @@ class OpenVpnEngine(
 
     override fun setKillSwitch(on: Boolean) {
         killSwitch = on
-        if (!on && blocking) { unblock(); _state.value = VpnState.Disconnected }
+        when {
+            on -> if (!inDnsOnly && !blocking && _state.value is VpnState.Connected) watchTunnel()
+            blocking -> { unblock(); _state.value = VpnState.Disconnected }
+            else -> stopBlock()
+        }
+    }
+
+    private var split = SplitTunnel()
+
+    override fun setSplitTunnel(split: SplitTunnel) { this.split = split }
+
+    private var blockedDomains = emptySet<String>()
+    private var allowLocalNetwork = true
+
+    override fun setBlockedDomains(domains: Set<String>) { blockedDomains = domains }
+    override fun setAllowLocalNetwork(allow: Boolean) { allowLocalNetwork = allow }
+
+    /** The split setting without apps uninstalled since it was saved; OpenVPN can't handle those. */
+    private fun installedSplit() = split.copy(
+        apps = split.apps.filterTo(mutableSetOf()) { app ->
+            runCatching { context.packageManager.getApplicationInfo(app, 0) }.isSuccess
+        },
+    )
+
+    private fun blockTraffic() {
+        KillSwitchService.block(context, installedSplit().killSwitchRouting(context.packageName))
+    }
+
+    /** From here the guard process raises the block by itself, even with the app closed. */
+    private fun watchTunnel() {
+        KillSwitchService.watch(context, installedSplit().killSwitchRouting(context.packageName))
     }
 
     override val openSystemVpnSettings: (() -> Unit) = {
@@ -83,19 +123,91 @@ class OpenVpnEngine(
             service = null
             // The OpenVPN process died while we were connected: that's a drop.
             if (!inDnsOnly && !userStopped && _state.value is VpnState.Connected) onDrop()
-            scope.launch { delay(1000); bindService() }
+            scope.launch { delay(1000); bindService(); restoreStatus() }
         }
+    }
+
+    private val statusCallback = object : IStatusCallbacks.Stub() {
+        override fun newLogItem(item: LogItem?) {}
+        override fun updateStateString(state: String?, msg: String?, resid: Int, level: ConnectionStatus?, intent: Intent?) {
+            updateState(state, msg, resid, level, intent)
+        }
+        override fun updateByteCount(inBytes: Long, outBytes: Long) = updateByteCount(inBytes, outBytes, 0, 0)
+        override fun connectedVPN(uuid: String?) {}
+        override fun notifyProfileVersionChanged(uuid: String?, version: Int) {}
+    }
+
+    private var statusService: IServiceStatus? = null
+
+    private val statusLink = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            val status = IServiceStatus.Stub.asInterface(binder)
+            statusService = status
+            runCatching { status.registerStatusCallback(statusCallback).close() }
+        }
+        override fun onServiceDisconnected(name: ComponentName?) { statusService = null }
+    }
+
+    private fun closeStatus() {
+        runCatching { statusService?.unregisterStatusCallback(statusCallback) }
+        statusService = null
+        runCatching { context.unbindService(statusLink) }
+    }
+
+    /**
+     * The library's status link is made once per app process, and only Android restarting its
+     * service repairs it. Some phones refuse that restart, and OpenVPN can also die while no
+     * screen is open, so every engine makes its own link.
+     */
+    private fun restoreStatus() {
+        closeStatus()
+        val intent = Intent(context, OpenVPNStatusService::class.java).setAction(OpenVPNService.START_SERVICE)
+        context.bindService(intent, statusLink, Context.BIND_AUTO_CREATE)
     }
 
     init {
         VpnStatus.addStateListener(this)
         VpnStatus.addByteCountListener(this)
         bindService()
-        scope.launch { DnsVpnService.status.collect(::onDnsStatus) }
-        KillSwitchService.onRevoked = {
+        restoreStatus()
+        dnsLink.open()
+        killSwitchLink.open()
+    }
+
+    /** The screen's owner is gone. DNS only, the block and the tunnel keep running without us. */
+    fun close() {
+        VpnStatus.removeStateListener(this)
+        VpnStatus.removeByteCountListener(this)
+        dnsLink.close()
+        killSwitchLink.close()
+        closeStatus()
+        runCatching { context.unbindService(connection) }
+    }
+
+    private fun onKillSwitchState(data: Bundle?) {
+        val wasUp = blockIsUp
+        val wasWatching = watchIsUp
+        blockIsUp = data?.getBoolean(KillSwitchService.KEY_BLOCKING) == true
+        watchIsUp = data?.getBoolean(KillSwitchService.KEY_WATCHING) == true
+        when {
             // Another VPN app took over; stop blocking rather than fight it.
-            scope.launch { if (blocking && _state.value is VpnState.Blocked) { unblock(); _state.value = VpnState.Disconnected } }
+            data?.getBoolean(KillSwitchService.KEY_REVOKED) == true ->
+                if (blocking && _state.value is VpnState.Blocked) { unblock(); _state.value = VpnState.Disconnected }
+            // The block survived the app being killed. Reconnecting or turning off clears it.
+            blockIsUp -> if (!blocking && _state.value !is VpnState.Connected && _state.value !is VpnState.Connecting) {
+                blocking = true
+                _state.value = VpnState.Blocked(current)
+            }
+            // Its process died while we still need it.
+            data == null && wasUp && blocking -> blockTraffic()
+            data == null && wasWatching && killSwitch && _state.value is VpnState.Connected -> watchTunnel()
+            // The notification's Disconnect button ended the watch, so the coming stop isn't a drop.
+            data != null && wasWatching && !watchIsUp && killSwitch -> userStopped = true
         }
+    }
+
+    private fun stopDns() {
+        if (!dnsLink.sendStop()) DnsVpnService.stop(context)
     }
 
     private fun bindService() {
@@ -104,7 +216,7 @@ class OpenVpnEngine(
     }
 
     override fun connect(server: Server, protocol: VpnProtocol, dns: DnsChoice) {
-        if (inDnsOnly) { DnsVpnService.stop(context); inDnsOnly = false; dnsCounter?.cancel() }
+        if (inDnsOnly) { stopDns(); inDnsOnly = false }
         timeout?.cancel()
         val config = server.openVpnConfig
         if (config.isNullOrBlank()) {
@@ -123,6 +235,7 @@ class OpenVpnEngine(
 
     private fun start(server: Server, config: String, protocol: VpnProtocol, dns: DnsChoice) {
         scope.launch {
+            if (userStopped) return@launch // turned off again before the tunnel started
             val profile = try {
                 ConfigParser().run {
                     parseConfig(StringReader(debugFailOnce(config)))
@@ -139,9 +252,16 @@ class OpenVpnEngine(
                 profile.mOverrideDNS = true
                 profile.mDNS1 = it
                 profile.mDNS2 = dns.secondary ?: it
+                // Without this the server's DNS is added next to ours, and Android may ask it instead.
+                profile.mUseCustomConfig = true
+                profile.mCustomConfigOptions = profile.mCustomConfigOptions.orEmpty() + "\npull-filter ignore \"dhcp-option DNS\"\n"
             }
             // With the kill switch on, OpenVPN keeps the tunnel up while it reconnects, so nothing leaks.
             profile.mPersistTun = killSwitch
+            profile.mAllowLocalLAN = allowLocalNetwork
+            val routing = installedSplit().tunnelRouting(context.packageName)
+            profile.mAllowedAppsVpn = HashSet(routing.apps)
+            profile.mAllowedAppsVpnAreDisallowed = routing.listedAreExcluded
             currentProtocol = if (config.contains("proto tcp")) VpnProtocol.OpenVpnTcp else VpnProtocol.OpenVpnUdp
             ProfileManager.setTemporaryProfile(context, profile)
             _traffic.value = Traffic()
@@ -151,9 +271,10 @@ class OpenVpnEngine(
             timeout = scope.launch {
                 delay(30_000)
                 if (_state.value is VpnState.Connecting) {
-                    if (blocking) {
+                    if (blocking || blockIsUp) {
+                        blocking = true
                         // Block first, then stop OpenVPN, so there's no gap.
-                        KillSwitchService.block(context)
+                        blockTraffic()
                         delay(300)
                         userStopped = true
                         try { service?.stopVPN(false) } catch (_: Exception) {}
@@ -190,15 +311,23 @@ class OpenVpnEngine(
         currentDns = dns
         val primary = dns.primary
         if (primary == null) { _state.value = VpnState.Failed("Pick a DNS server first."); return }
-        if (inDnsOnly && DnsVpnService.status.value == DnsVpnService.Status.On) {
+        val start = { DnsVpnService.start(context, primary, dns.secondary, encrypted = dns.id != "custom", blockedDomains, dns.name) }
+        if (dnsStatus == DnsVpnService.Status.On) {
             // Switching provider while on: the service swaps resolvers without dropping.
-            DnsVpnService.start(context, primary, dns.secondary, encrypted = dns.id != "custom")
+            start()
             val s = _state.value
             _state.value = if (s is VpnState.Connected) s.copy(dns = dns) else VpnState.Connected(null, TimeSource.Monotonic.markNow(), null, dns)
             return
         }
         _state.value = VpnState.Connecting(null, "Turning on ${dns.name} DNS")
-        val go = { DnsVpnService.start(context, primary, dns.secondary, encrypted = dns.id != "custom") }
+        val go = {
+            if (!start()) failDns()
+            // The service runs in another process, so it can die without ever answering.
+            timeout = scope.launch {
+                delay(15_000)
+                if (inDnsOnly && _state.value is VpnState.Connecting) { stopDns(); failDns() }
+            }
+        }
         val prepare = VpnService.prepare(context)
         if (prepare == null) go()
         else askPermission(prepare) { ok ->
@@ -206,26 +335,36 @@ class OpenVpnEngine(
         }
     }
 
+    private fun failDns() { _state.value = VpnState.Failed("Couldn't turn on DNS only. Try again.") }
+
+    /** [data] is null when the service is gone, which also happens if its process is killed. */
+    private fun onDnsState(data: Bundle?) {
+        val status = DnsVpnService.Status.from(data?.getString(DnsVpnService.KEY_STATUS))
+        // Only the service knows which provider it runs after the app was killed.
+        data?.getString(DnsVpnService.KEY_NAME)?.let { if (it != currentDns.name) currentDns = currentDns.copy(name = it) }
+        val changed = status != dnsStatus
+        dnsStatus = status
+        if (changed) onDnsStatus(status)
+        if (data != null && inDnsOnly && status == DnsVpnService.Status.On) {
+            _state.value = withLockdown(_state.value, data.getBoolean(DnsVpnService.KEY_LOCKDOWN))
+            _traffic.value = Traffic(
+                data.getLong(DnsVpnService.KEY_BYTES_IN),
+                data.getLong(DnsVpnService.KEY_BYTES_OUT),
+                data.getLong(DnsVpnService.KEY_LOOKUPS),
+            )
+        }
+    }
+
     private fun onDnsStatus(status: DnsVpnService.Status) {
         when (status) {
             DnsVpnService.Status.On -> {
                 inDnsOnly = true
+                timeout?.cancel()
                 if (_state.value is VpnState.Connected) return
                 _state.value = VpnState.Connected(null, TimeSource.Monotonic.markNow(), null, currentDns)
-                dnsCounter?.cancel()
-                dnsCounter = scope.launch {
-                    while (true) {
-                        _traffic.value = Traffic(DnsVpnService.bytesIn.get(), DnsVpnService.bytesOut.get(), DnsVpnService.lookups.get())
-                        delay(1000)
-                    }
-                }
             }
-            DnsVpnService.Status.Failed -> if (inDnsOnly) {
-                dnsCounter?.cancel()
-                _state.value = VpnState.Failed("Couldn't turn on DNS only. Try again.")
-            }
+            DnsVpnService.Status.Failed -> if (inDnsOnly) { timeout?.cancel(); failDns() }
             DnsVpnService.Status.Off -> if (inDnsOnly && _state.value !is VpnState.Connecting) {
-                dnsCounter?.cancel()
                 inDnsOnly = false
                 _state.value = VpnState.Disconnected
             }
@@ -235,11 +374,13 @@ class OpenVpnEngine(
 
     override fun disconnect() {
         if (inDnsOnly) {
-            if (DnsVpnService.status.value == DnsVpnService.Status.Off) {
-                inDnsOnly = false; dnsCounter?.cancel(); _state.value = VpnState.Disconnected
+            timeout?.cancel()
+            if (dnsStatus == DnsVpnService.Status.Off && _state.value !is VpnState.Connecting) {
+                inDnsOnly = false; _state.value = VpnState.Disconnected
             } else {
                 _state.value = VpnState.Disconnecting
-                DnsVpnService.stop(context)
+                stopDns()
+                finishDisconnecting()
             }
             return
         }
@@ -254,6 +395,21 @@ class OpenVpnEngine(
         }
         _state.value = VpnState.Disconnecting
         stopTunnel()
+        finishDisconnecting()
+    }
+
+    /** OpenVPN reports nothing when it is stopped before it started, so check that the VPN is really gone. */
+    private fun finishDisconnecting() {
+        scope.launch {
+            delay(2000)
+            while (_state.value is VpnState.Disconnecting) {
+                if (!QuickControls.ownVpnIsUp(context)) {
+                    inDnsOnly = false
+                    _state.value = VpnState.Disconnected
+                }
+                delay(1000)
+            }
+        }
     }
 
     /** The VPN went down without the user asking. With the kill switch on, block and keep retrying. */
@@ -261,7 +417,7 @@ class OpenVpnEngine(
         val server = current
         if (!killSwitch || server == null) { _state.value = VpnState.Disconnected; return }
         blocking = true
-        KillSwitchService.block(context)
+        blockTraffic()
         _state.value = VpnState.Blocked(server)
         retryJob?.cancel()
         retryJob = scope.launch {
@@ -276,11 +432,16 @@ class OpenVpnEngine(
     private fun unblock() {
         blocking = false
         retryJob?.cancel()
-        KillSwitchService.stop(context)
+        stopBlock()
+    }
+
+    private fun stopBlock() {
+        if (!killSwitchLink.sendStop() && (blockIsUp || watchIsUp)) KillSwitchService.stop(context)
     }
 
     private fun stopTunnel() {
         userStopped = true
+        stopBlock()
         // So Android doesn't bring the last server back if it restarts the VPN process.
         ProfileManager.setConnectedVpnProfileDisconnected(context)
         val s = service
@@ -298,13 +459,32 @@ class OpenVpnEngine(
         }
         val server = current
         _state.value = when (level) {
-            ConnectionStatus.LEVEL_CONNECTED -> { timeout?.cancel(); if (blocking) { blocking = false; retryJob?.cancel(); scope.launch { delay(1500); if (!blocking) KillSwitchService.stop(context) } }; if (_state.value is VpnState.Connected) return; VpnState.Connected(server, TimeSource.Monotonic.markNow(), currentProtocol, currentDns) }
+            ConnectionStatus.LEVEL_CONNECTED -> {
+                timeout?.cancel()
+                val wasBlocking = blocking
+                blocking = false
+                retryJob?.cancel()
+                scope.launch {
+                    if (wasBlocking) delay(1500)
+                    when {
+                        blocking -> {}
+                        killSwitch -> watchTunnel()
+                        wasBlocking -> stopBlock()
+                    }
+                }
+                if (_state.value is VpnState.Connected) return
+                VpnState.Connected(server, TimeSource.Monotonic.markNow(), currentProtocol, currentDns)
+            }
             ConnectionStatus.LEVEL_START, ConnectionStatus.LEVEL_CONNECTING_NO_SERVER_REPLY_YET ->
                 if (_state.value is VpnState.Connected) return else VpnState.Connecting(server, "Reaching server")
             ConnectionStatus.LEVEL_CONNECTING_SERVER_REPLIED ->
                 VpnState.Connecting(server, if (state == "GET_CONFIG" || state == "ASSIGN_IP") "Securing traffic" else "Exchanging keys")
-            ConnectionStatus.LEVEL_AUTH_FAILED -> VpnState.Failed("The server refused the login. Pick another one.")
+            ConnectionStatus.LEVEL_AUTH_FAILED ->
+                if (blockIsUp) { blocking = true; VpnState.Blocked(server) }
+                else VpnState.Failed("The server refused the login. Pick another one.")
             ConnectionStatus.LEVEL_NONETWORK -> VpnState.Connecting(server, "Waiting for network")
+            // Paused from the notification: no traffic flows, so don't keep saying Protected.
+            ConnectionStatus.LEVEL_VPNPAUSED -> VpnState.Connecting(server, PAUSED)
             ConnectionStatus.LEVEL_NOTCONNECTED -> when (_state.value) {
                 is VpnState.Failed, is VpnState.Blocked -> return
                 is VpnState.Connected -> if (userStopped) VpnState.Disconnected else { onDrop(); return }
@@ -323,3 +503,7 @@ class OpenVpnEngine(
         _traffic.value = Traffic(inBytes, outBytes)
     }
 }
+
+/** DNS only reports whether Android blocks everything outside the VPN; only a connected state shows it. */
+internal fun withLockdown(state: VpnState, lockdown: Boolean): VpnState =
+    if (state is VpnState.Connected && state.lockdown != lockdown) state.copy(lockdown = lockdown) else state

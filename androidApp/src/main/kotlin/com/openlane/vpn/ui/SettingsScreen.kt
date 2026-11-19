@@ -1,5 +1,11 @@
 package com.openlane.vpn.ui
 
+import android.content.ComponentName
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -15,15 +21,22 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.CallSplit
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoMode
+import androidx.compose.material.icons.rounded.BatteryFull
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.GppGood
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -45,19 +58,23 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.openlane.vpn.AppModel
 import com.openlane.vpn.model.DnsChoice
+import com.openlane.vpn.model.Protection
 import com.openlane.vpn.model.ThemeMode
 import com.openlane.vpn.model.VpnProtocol
 import kotlinx.coroutines.launch
@@ -66,6 +83,10 @@ import kotlinx.coroutines.launch
 @Composable
 fun SettingsScreen(model: AppModel) {
     var showProtocols by rememberSaveable { mutableStateOf(false) }
+    var showSplit by rememberSaveable { mutableStateOf(false) }
+    var showProtection by rememberSaveable { mutableStateOf(false) }
+    var showAutoRules by rememberSaveable { mutableStateOf(false) }
+    var showProfiles by rememberSaveable { mutableStateOf(false) }
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
@@ -81,13 +102,22 @@ fun SettingsScreen(model: AppModel) {
                 model.engine.openSystemVpnSettings?.let { open ->
                     NavItem(Icons.AutoMirrored.Rounded.OpenInNew, "Always-on VPN", "Android VPN settings", onClick = open)
                 }
+                BackgroundUseItem()
                 NavItem(Icons.Rounded.SwapHoriz, "Protocol", model.protocol.label) { showProtocols = true }
+                NavItem(Icons.AutoMirrored.Rounded.CallSplit, "Split tunneling", splitSummary(model.splitTunnel)) { showSplit = true }
+                NavItem(Icons.Rounded.Wifi, "Auto-connect rules", autoRulesSummary(model)) { showAutoRules = true }
+                NavItem(Icons.Rounded.BookmarkBorder, "Profiles", if (model.profiles.isEmpty()) "Save your settings" else model.activeProfile?.name ?: "${model.profiles.size} saved") { showProfiles = true }
+                SwitchItem(Icons.Rounded.Lan, "Local network", "Reach printers and casting devices on Full VPN", model.allowLocalNetwork, model::updateAllowLocalNetwork)
             }
+
+            section("Protection")
+            item { NavItem(Icons.Rounded.GppGood, "Block threats and ads", protectionSummary(model)) { showProtection = true } }
 
             section("DNS")
             for (d in model.dnsChoices) {
                 item(key = "dns:${d.id}") {
                     val selected = d.id == model.dnsSelection.id
+                    val enabled = model.protection == Protection.Off
                     ListItem(
                         headlineContent = { Text(d.name) },
                         supportingContent = {
@@ -100,16 +130,17 @@ fun SettingsScreen(model: AppModel) {
                                 maxLines = 1,
                             )
                         },
-                        leadingContent = { RadioButton(selected = selected, onClick = null) },
+                        leadingContent = { RadioButton(selected = selected, onClick = null, enabled = enabled) },
                         trailingContent = { LatencyBadge(model.dnsLatencyOf(d)) },
-                        modifier = Modifier.selectable(selected, role = Role.RadioButton) { model.selectDns(d) },
+                        modifier = Modifier.selectable(selected, enabled = enabled, role = Role.RadioButton) { model.selectDns(d) },
                     )
                 }
             }
             item { CustomDns(model) }
             item {
                 Text(
-                    "Used by Full VPN and DNS only. If the VPN feels slow, switch to DNS only on the Connect screen and pick the lowest number here.",
+                    if (model.protection != Protection.Off) "Protection is on, so it is using ${model.dnsInUse.name} DNS. Turn it off to choose here."
+                    else "Used by Full VPN and DNS only. If the VPN feels slow, switch to DNS only on the Connect screen and pick the lowest number here.",
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -147,10 +178,15 @@ fun SettingsScreen(model: AppModel) {
                     leadingContent = { Icon(Icons.Rounded.Info, null) },
                 )
             }
+            item(key = "navigationBar") { NavigationBarSpacer() }
         }
     }
 
     if (showProtocols) ProtocolSheet(model) { showProtocols = false }
+    if (showSplit) SplitTunnelSheet(model) { showSplit = false }
+    if (showProtection) ProtectionSheet(model) { showProtection = false }
+    if (showAutoRules) AutoConnectSheet(model) { showAutoRules = false }
+    if (showProfiles) ProfilesSheet(model) { showProfiles = false }
 }
 
 private fun LazyListScope.section(title: String) {
@@ -178,6 +214,34 @@ private fun SwitchItem(icon: ImageVector, title: String, subtitle: String, value
     )
 }
 
+/** Phones can stop background apps to save battery. This opens the page where people can allow Openlane. */
+@Composable
+private fun BackgroundUseItem() {
+    val context = LocalContext.current
+    val appDetails = remember { Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)) }
+    var unrestricted by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        unrestricted = context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
+        onPauseOrDispose {}
+    }
+    NavItem(
+        Icons.Rounded.BatteryFull,
+        "Background use",
+        if (unrestricted) "Battery use is unrestricted" else "Set battery to Unrestricted to keep the VPN on",
+    ) {
+        context.startActivity(appDetails)
+    }
+    // Xiaomi phones won't restart a stopped VPN unless Autostart is on, and apps can't read that setting.
+    if (Build.MANUFACTURER.lowercase() in setOf("xiaomi", "redmi", "poco")) {
+        NavItem(Icons.Rounded.RestartAlt, "Autostart", "Turn on so the phone can restart the VPN") {
+            val autostart = Intent().setComponent(
+                ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+            )
+            runCatching { context.startActivity(autostart) }.onFailure { context.startActivity(appDetails) }
+        }
+    }
+}
+
 @Composable
 private fun NavItem(icon: ImageVector, title: String, value: String?, onClick: () -> Unit) {
     ListItem(
@@ -197,17 +261,20 @@ private fun ProtocolSheet(model: AppModel, dismiss: () -> Unit) {
         Text("Protocol", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge)
         for (p in VpnProtocol.entries) {
             val selected = p == model.protocol
+            val count = model.serverCount(p)
+            val enabled = selected || count > 0 || model.servers.isEmpty()
             ListItem(
                 headlineContent = { Text(p.label) },
-                supportingContent = { Text(p.detail) },
-                leadingContent = { RadioButton(selected = selected, onClick = null) },
-                modifier = Modifier.selectable(selected, role = Role.RadioButton) {
+                supportingContent = { Text(if (model.servers.isEmpty()) p.detail else "${p.detail} · $count servers") },
+                leadingContent = { RadioButton(selected = selected, onClick = null, enabled = enabled) },
+                modifier = Modifier.selectable(selected, enabled = enabled, role = Role.RadioButton) {
                     model.updateProtocol(p)
                     scope.launch { sheet.hide() }.invokeOnCompletion { dismiss() }
                 },
             )
         }
         Spacer(Modifier.height(24.dp))
+        NavigationBarSpacer()
     }
 }
 

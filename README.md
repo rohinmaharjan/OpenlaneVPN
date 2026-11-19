@@ -24,9 +24,17 @@ Market research, server locations and the store listing are in [RESEARCH.md](RES
   - When the result is slow in VPN mode, it offers "Other server" and "Use DNS only".
   - It uses Cloudflare's public speed endpoints (`speed.cloudflare.com/__down` and `/__up`). These are not an official API: Cloudflare refuses some request sizes with HTTP 429, so the test uses round sizes, retries, and still reports a result if one stream gives up. A run uses about 100–200 MB on a fast line. To use your own server, implement `SpeedServer` (`speed/SpeedTest.kt` on Android, `SpeedTest.swift` in OpenlaneKit on iOS).
 - **Settings:**
-  - Auto-connect, kill switch, protocol (Automatic, WireGuard, OpenVPN UDP or TCP).
+  - Auto-connect and kill switch.
+  - **Protocol:** Automatic, OpenVPN UDP or OpenVPN TCP. Each VPN Gate server offers one protocol, so choosing UDP or TCP limits Locations, Fastest server and the fallbacks to servers that offer it, and each option shows how many there are. UDP servers can't be timed with a TCP connect, so they have no latency and are tried in list order. WireGuard will return here once there are WireGuard servers.
+  - **Split tunneling (Android):** every app uses Full VPN, or exclude chosen apps, or send only chosen apps through it. Changes apply when the sheet closes, reconnecting once. It doesn't affect DNS only. With no apps chosen, every app uses the VPN. The kill switch holds back only apps that use the VPN. Android's own "Block connections without VPN" setting still blocks apps kept off the VPN.
   - **DNS:** Automatic (the fastest one right now), Cloudflare, Google, Quad9, AdGuard, OpenDNS, or a custom IPv4 address. Each shows its live latency.
+  - **Protection:** Off, Malware (Cloudflare 1.1.1.2), Malware, ads and trackers (AdGuard 94.140.14.14), or Adult sites too (AdGuard Family 94.140.14.15). A level replaces the DNS choice and works in Full VPN and DNS only. Apps with their own secure DNS can get around it.
+  - **Your blocked domains:** up to 500, each covering its subdomains. The DNS only tunnel answers them itself, so they don't apply in Full VPN.
+  - **Local network:** keeps printers and casting devices reachable on Full VPN. On by default.
+  - **Profiles:** save the mode, server, protocol, DNS and protection under a name, and switch with one tap.
+  - **Auto-connect rules:** connect on Wi-Fi or mobile data, except on trusted Wi-Fi. Trusted Wi-Fi isn't used while the kill switch is on. iOS runs the rules itself, even with the app closed, once you have connected once. Android checks them only while the app is on screen, and needs location access to read the Wi-Fi name.
   - Theme (System, Light, Dark), refresh servers, and a button to show the welcome screens again.
+- **Quick controls:** Android has a Quick Settings tile and a home screen widget. iOS has a home screen widget, a Control Center button and a Shortcuts action. Turning on opens the app; the Android tile turns off without opening it.
 - Settings are saved: SharedPreferences on Android, UserDefaults on iOS.
 
 **Android, Full VPN is real.** `OpenVpnEngine` (`androidApp/src/main/kotlin/com/openlane/vpn/vpn/OpenVpnEngine.kt`) runs OpenVPN 2 from [ics-openvpn](https://github.com/schwabe/ics-openvpn) as a `VpnService`, using each VPN Gate server's own OpenVPN config and the DNS chosen in Settings.
@@ -56,6 +64,26 @@ Market research, server locations and the store listing are in [RESEARCH.md](RES
 - Turning the VPN off while blocked removes the block and stays off.
 - Limit: an app can't hold two VPN tunnels at once, so a fraction of a second of traffic can slip out at the moment OpenVPN crashes and again at the hand-back. For a leak-proof setup, use the "Always-on VPN" row in Settings, which opens Android's VPN page. Turn on "Always-on VPN" and "Block connections without VPN" for Openlane there.
 - With the kill switch off, a dropped VPN goes straight out over the normal connection while it reconnects.
+
+**Android, running in the background.** Full VPN, DNS only and the kill switch each run as a foreground VPN service with a notification, so swiping the app away or pressing Back leaves them running.
+- Xiaomi phones refuse service restarts unless Autostart is on, so Settings shows "Background use" (battery page) and, on Xiaomi, Redmi and POCO, an "Autostart" row.
+- Tested on a Xiaomi with Autostart on, killing processes by force: Full VPN came back by itself within about 10 seconds, even with the app and the tunnel both killed.
+- DNS only and the kill switch run in their own `:guard` process. On the same phone, DNS only kept working after the app was killed, and the reopened app showed it as on.
+- While Full VPN is up with the kill switch on, `:guard` runs in the foreground with its own "Kill switch on" notification and watches OpenVPN, so it needs no help from the app. It blocked traffic within about 50 ms of the OpenVPN process being killed, with the app open, closed with Back, or killed at the same moment.
+- If only OpenVPN's native program dies, the VPN does not come back by itself. The block stays up until the user taps Connect in the app. The same happened once when the OpenVPN process was killed just after the app was reopened.
+- Disconnect, in the app or on the notification, ends the watch and leaves the internet working. Both were tapped by hand on the phone, and killing OpenVPN afterwards raised no block.
+- Known gap: Android did not restart `:guard` when it was killed with the app closed. DNS only then stays off, and the kill switch doesn't protect again until the app is opened. Killing `:guard` and then the tunnel left the internet open for about 5 seconds until Full VPN returned.
+- Android's Always-on VPN with "Block connections without VPN" closes that gap. Tested on the same phone: with `:guard` and the tunnel killed and the app closed, there was no internet until Full VPN came back about 5 seconds later.
+- With those two settings on, Android starts Openlane but doesn't connect it: the phone stays offline until the user connects in the app. Disconnecting also leaves it offline, and DNS only gives no internet at all, because only DNS goes through Openlane and Android blocks the rest. The app then shows "No internet with DNS only" on the Connect screen, with a button to Android's VPN settings (tested on the phone; Android 10 and newer).
+- Other checks on the Xiaomi, kill switch on:
+  - **Switching server while connected:** blocked for about 5 seconds, then the new server connected and the block lifted.
+  - **Split tunneling:** during a block, an excluded app stayed online and everything else was blocked.
+  - **Pause from the notification:** no internet while paused, no false "Internet blocked", and Resume reconnected.
+  - **Wi-Fi off and on with the app closed:** no traffic left outside the tunnel. There was no internet for about 4 seconds after Wi-Fi returned, then the VPN reconnected.
+  - **Release build:** killing OpenVPN raised the block in 40 ms, and the VPN was back in about 5 seconds. Disconnect on the notification left the internet working with no block.
+  - **Reboot:** the VPN does not come back after a restart without Always-on, and the internet is open, with no leftover block. The kill switch setting is kept, and Connect works as usual. To be protected from boot, use Always-on VPN.
+- Twice the app stayed on "Connecting" with no OpenVPN process running, and tapping again connected. The cause isn't found yet.
+- Not yet tested on a second Android phone.
 
 **Automatic server fallback.** When the fastest server is picked automatically and it refuses the connection (some VPN Gate servers do), the app tries the next two fastest and skips the failed one for the rest of the session. The server card shows the server actually in use ("Connected to Japan"). Tested on the Honor: the fastest server was forced to fail (30-second timeout), the next one refused the login on its own, and the third connected. Reconnecting then went straight to the working one. `FallbackTest` covers the same rules.
 - Tested on the iPhone 13 the same way: the forced failure ended after about 5 seconds (TunnelKit gives up on an unreachable address sooner than the app's 30-second limit), and the next-fastest server connected.
@@ -90,7 +118,7 @@ The Android build compiles OpenVPN from source, which needs Android NDK 30.0.149
 
 The iOS build uses `third_party/tunnelkit` as a local Swift package: `https://github.com/eduvpn/tunnelkit` at `bbf6d7d`, kept in this repo rather than as a submodule because of Openlane's changes. Openlane changed three things in it: it pins OpenSSL 3.5.606 (the pinned 3.5.601 download is gone), drops the WireGuard parts, and routes IPv6 into the tunnel when the server has none (`OpenVPNAdapter.swift`, marked "Openlane"). That OpenSSL build has no Intel simulator slice, so build for an Apple-silicon simulator or a device, not "Any iOS Simulator".
 
-The debug APK is about 45 MB. Release builds are shrunk with R8 (`androidApp/proguard-rules.pro`).
+The debug APK is about 45 MB. Release builds are shrunk with R8 (`androidApp/proguard-rules.pro`). The app depends on Fragment 1.8.9 directly, because Play review brings in Fragment 1.1.0, which the release lint check rejects.
 
 The iOS app needs Xcode 26 or later and runs on iOS 18 and later.
 

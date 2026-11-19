@@ -45,7 +45,14 @@ public final class AppModel {
     public private(set) var autoConnect: Bool
     public private(set) var killSwitch: Bool
     public private(set) var favourites: Set<String>
+    public private(set) var protection: Protection
+    public private(set) var blockedDomains: Set<String>
+    public private(set) var allowLocalNetwork: Bool
+    public private(set) var autoRules: AutoConnectRules
+    public private(set) var profiles: [ConnectionProfile]
     private var selectedId: String?
+    /// Asked to connect before the server list had loaded.
+    @ObservationIgnored private var connectWhenReady = false
 
     public private(set) var mode: ConnectMode
     private var dnsId: String
@@ -72,6 +79,16 @@ public final class AppModel {
         autoConnect = store.string("autoConnect") == "1"
         killSwitch = store.string("killSwitch") != "0"
         favourites = Set(store.string("favourites")?.split(separator: "|").map(String.init) ?? [])
+        protection = store.string("protection").flatMap(Protection.init) ?? .off
+        blockedDomains = Set(store.string("blockedDomains")?.split(separator: "|").map(String.init) ?? [])
+        allowLocalNetwork = store.string("allowLocalNetwork") != "0"
+        autoRules = AutoConnectRules(
+            onWifi: store.string("autoWifi") == "1",
+            onCellular: store.string("autoCellular") == "1",
+            trustedWifi: Set(store.string("trustedWifi")?.split(separator: "\n").map(String.init) ?? [])
+        )
+        profiles = store.string("profiles")
+            .flatMap { try? JSONDecoder().decode([ConnectionProfile].self, from: Data($0.utf8)) } ?? []
         selectedId = store.string("selected")
         mode = store.string("mode").flatMap(ConnectMode.init) ?? .vpn
         dnsId = store.string("dns") ?? DnsChoice.auto.id
@@ -84,6 +101,9 @@ public final class AppModel {
     /// Call once at launch.
     public func start() async {
         engine.setKillSwitch(killSwitch)
+        engine.setBlockedDomains(blockedDomains)
+        engine.setAllowLocalNetwork(allowLocalNetwork)
+        engine.setAutoRules(autoRules)
         Task { await measureDns() }
         await refresh(thenAutoConnect: true)
     }
@@ -98,8 +118,8 @@ public final class AppModel {
     /// What the user picked; may be `.auto`.
     public var dnsSelection: DnsChoice { dnsChoices.first { $0.id == dnsId } ?? .auto }
 
-    /// The resolver actually used: Automatic resolves to the fastest measured provider.
-    public var dnsInUse: DnsChoice { dnsSelection.primary != nil ? dnsSelection : fastestDns }
+    /// The resolver actually used: a protection level decides it, else Automatic means the fastest measured provider.
+    public var dnsInUse: DnsChoice { protection.dns ?? (dnsSelection.primary != nil ? dnsSelection : fastestDns) }
 
     /// The quickest of the built-in providers (what Automatic uses).
     public var fastestDns: DnsChoice {
@@ -131,7 +151,7 @@ public final class AppModel {
     }
 
     public func measureDns() async {
-        let ips = Set(DnsChoice.providers.compactMap(\.primary) + (isIPv4(customDns) ? [customDns] : []))
+        let ips = Set(DnsChoice.known.compactMap(\.primary) + (isIPv4(customDns) ? [customDns] : []))
         await withTaskGroup(of: (String, Int?).self) { group in
             for ip in ips { group.addTask { (ip, await tcpConnectMillis(ip, port: 53)) } }
             for await (ip, ms) in group { if let ms { dnsLatency[ip] = ms } }
@@ -146,17 +166,25 @@ public final class AppModel {
     /// Only our own measurement: the list's ping is taken from its side of the world, not the user's.
     public func latency(of s: Server) -> Int? { measured[s.id] }
 
+    /// The servers that offer the protocol chosen in Settings.
+    public var usableServers: [Server] { servers.filter(vpnProtocol.matches) }
+
+    public func serverCount(_ p: VpnProtocol) -> Int { servers.filter(p.matches).count }
+
     /// The server the user picked, or the fastest one we know of.
-    public var selected: Server? { servers.first { $0.id == selectedId } ?? fastest }
+    public var selected: Server? { usableServers.first { $0.id == selectedId } ?? fastest }
 
-    public var fastest: Server? { byLatency().first ?? servers.first }
+    public var fastest: Server? { ranked().first }
 
-    public var isAutoPick: Bool { !servers.contains { $0.id == selectedId } }
+    public var isAutoPick: Bool { !usableServers.contains { $0.id == selectedId } }
 
-    private func byLatency() -> [Server] {
-        let ranked = servers.compactMap { s in measured[s.id].map { (s, $0) } }.sorted { $0.1 < $1.1 }.map(\.0)
-        let working = ranked.filter { !failing.contains($0.id) }
-        return working.isEmpty ? ranked : working
+    /// Fastest first. UDP servers can't be timed, so they and other unmeasured ones follow in list order.
+    private func ranked() -> [Server] {
+        let usable = usableServers
+        let timed = usable.compactMap { s in measured[s.id].map { (s, $0) } }.sorted { $0.1 < $1.1 }.map(\.0)
+        let all = timed + usable.filter { measured[$0.id] == nil }
+        let working = all.filter { !failing.contains($0.id) }
+        return working.isEmpty ? all : working
     }
 
     /// Pick a server (nil = fastest). Reconnects if already connected.
@@ -188,7 +216,9 @@ public final class AppModel {
             if servers.isEmpty { loadError = "Couldn't load servers. Check your internet connection." }
         }
         loading = false
-        if thenAutoConnect && autoConnect && engine.state == .disconnected { connectNow() }
+        let wanted = connectWhenReady || (thenAutoConnect && autoConnect)
+        connectWhenReady = false
+        if wanted && engine.state == .disconnected { connectNow() }
         await measureLatency()
     }
 
@@ -214,7 +244,19 @@ public final class AppModel {
     public var canConnect: Bool { mode == .dnsOnly || selected != nil }
 
     public func toggleConnection() {
-        if engine.state.isActive { engine.disconnect() } else { connectNow() }
+        if engine.state.isActive {
+            connectWhenReady = false
+            engine.disconnect()
+        } else if canConnect {
+            connectNow()
+        } else {
+            connectWhenReady = true
+        }
+    }
+
+    /// The widget, Control Center button and Shortcuts.
+    public func quickToggle() {
+        if onboarded { toggleConnection() }
     }
 
     private func reconnectIfActive() {
@@ -225,7 +267,7 @@ public final class AppModel {
         switch mode {
         case .vpn:
             guard let first = selected else { return }
-            fallbacks = isAutoPick ? Array(byLatency().filter { $0.id != first.id }.prefix(2)) : []
+            fallbacks = isAutoPick ? Array(ranked().filter { $0.id != first.id }.prefix(2)) : []
             attempting = first
             engine.connect(first, protocol: vpnProtocol, dns: dnsInUse)
         case .dnsOnly:
@@ -258,7 +300,20 @@ public final class AppModel {
     public func finishOnboarding() { onboarded = true; store.set("onboarded", "1") }
     public func replayOnboarding() { onboarded = false; store.set("onboarded", nil) }
     public func updateTheme(_ t: ThemeMode) { theme = t; store.set("theme", t.rawValue) }
-    public func updateProtocol(_ p: VpnProtocol) { vpnProtocol = p; store.set("protocol", p.rawValue) }
+
+    public func updateProtocol(_ p: VpnProtocol) {
+        vpnProtocol = p
+        store.set("protocol", p.rawValue)
+        // Move off the current server only if it doesn't offer the new protocol.
+        let live: Server? = switch engine.state {
+        case let .connected(server, _, _, _): server
+        case let .connecting(server, _): server
+        case let .blocked(server): server
+        default: nil
+        }
+        if mode == .vpn, let live, !p.matches(live) { connectNow() }
+    }
+
     public func updateAutoConnect(_ v: Bool) { autoConnect = v; store.set("autoConnect", v ? "1" : "0") }
 
     public func updateKillSwitch(_ v: Bool) {
@@ -271,6 +326,94 @@ public final class AppModel {
         guard m != mode else { return }
         mode = m
         store.set("mode", m.rawValue)
+        reconnectIfActive()
+    }
+
+    public func updateProtection(_ p: Protection) {
+        guard p != protection else { return }
+        protection = p
+        store.set("protection", p.rawValue)
+        reconnectIfActive()
+    }
+
+    /// Adds a domain to the user's own block list. Returns false if it isn't a domain or the list is full.
+    @discardableResult
+    public func addBlockedDomain(_ text: String) -> Bool {
+        guard let domain = normalizeDomain(text) else { return false }
+        if !blockedDomains.contains(domain) && blockedDomains.count >= maxBlockedDomains { return false }
+        writeBlockedDomains(blockedDomains.union([domain]))
+        return true
+    }
+
+    public func removeBlockedDomain(_ domain: String) {
+        writeBlockedDomains(blockedDomains.subtracting([domain]))
+    }
+
+    private func writeBlockedDomains(_ domains: Set<String>) {
+        guard domains != blockedDomains else { return }
+        blockedDomains = domains
+        store.set("blockedDomains", domains.sorted().joined(separator: "|"))
+        engine.setBlockedDomains(domains)
+        // DNS only swaps the list without dropping; Full VPN doesn't use it.
+        if mode == .dnsOnly { reconnectIfActive() }
+    }
+
+    public func updateAllowLocalNetwork(_ v: Bool) {
+        guard v != allowLocalNetwork else { return }
+        allowLocalNetwork = v
+        store.set("allowLocalNetwork", v ? "1" : "0")
+        engine.setAllowLocalNetwork(v)
+        if mode == .vpn { reconnectIfActive() }
+    }
+
+    public func updateAutoRules(_ rules: AutoConnectRules) {
+        guard rules != autoRules else { return }
+        autoRules = rules
+        store.set("autoWifi", rules.onWifi ? "1" : "0")
+        store.set("autoCellular", rules.onCellular ? "1" : "0")
+        store.set("trustedWifi", rules.trustedWifi.sorted().joined(separator: "\n"))
+        engine.setAutoRules(rules)
+    }
+
+    // MARK: Profiles
+
+    /// The saved profile that matches the current settings, if any.
+    public var activeProfile: ConnectionProfile? {
+        profiles.first {
+            $0.mode == mode.rawValue && $0.serverId == selectedId && $0.vpnProtocol == vpnProtocol.rawValue
+                && $0.dnsId == dnsId && $0.protection == protection
+        }
+    }
+
+    /// Saves the current settings under `name`, replacing a profile of the same name.
+    @discardableResult
+    public func saveProfile(_ name: String) -> Bool {
+        let clean = ConnectionProfile.cleanName(name)
+        guard !clean.isEmpty else { return false }
+        let old = profiles.firstIndex { $0.name.caseInsensitiveCompare(clean) == .orderedSame }
+        let profile = ConnectionProfile(id: old.map { profiles[$0].id } ?? UUID().uuidString, name: clean, mode: mode.rawValue,
+                                        serverId: selectedId, vpnProtocol: vpnProtocol.rawValue, dnsId: dnsId, protection: protection)
+        if let old { profiles[old] = profile } else { profiles.append(profile) }
+        writeProfiles()
+        return true
+    }
+
+    public func deleteProfile(_ p: ConnectionProfile) {
+        profiles.removeAll { $0.id == p.id }
+        writeProfiles()
+    }
+
+    private func writeProfiles() {
+        if let data = try? JSONEncoder().encode(profiles) { store.set("profiles", String(decoding: data, as: UTF8.self)) }
+    }
+
+    /// Switches every setting at once, so a running connection changes only one time.
+    public func applyProfile(_ p: ConnectionProfile) {
+        mode = p.connectMode; store.set("mode", mode.rawValue)
+        selectedId = p.serverId; store.set("selected", p.serverId)
+        vpnProtocol = VpnProtocol(rawValue: p.vpnProtocol) ?? .auto; store.set("protocol", vpnProtocol.rawValue)
+        dnsId = p.dnsId; store.set("dns", p.dnsId)
+        protection = p.protection; store.set("protection", p.protection.rawValue)
         reconnectIfActive()
     }
 

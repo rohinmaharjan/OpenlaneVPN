@@ -8,7 +8,7 @@ struct LocationsView: View {
     @State private var favouritesOnly = false
 
     private var filtered: [Server] {
-        model.servers.filter { s in
+        model.usableServers.filter { s in
             (!favouritesOnly || model.favourites.contains(s.id))
                 && (query.isEmpty || s.country.localizedStandardContains(query) || s.host.localizedStandardContains(query)
                     || s.countryCode.caseInsensitiveCompare(query) == .orderedSame)
@@ -87,6 +87,15 @@ struct LocationsView: View {
                     Button("Try again") { Task { await model.refresh() } }
                         .buttonStyle(.bordered)
                 }
+            }
+        } else if model.usableServers.isEmpty {
+            ContentUnavailableView {
+                Label("No servers", systemImage: "network.slash")
+            } description: {
+                Text("No servers offer \(model.vpnProtocol.label) right now.")
+            } actions: {
+                Button("Use Automatic") { model.updateProtocol(.auto) }
+                    .buttonStyle(.bordered)
             }
         } else if filtered.isEmpty {
             if !query.isEmpty {

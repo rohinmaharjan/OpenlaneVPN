@@ -70,6 +70,13 @@ class OpenVpnEngine(
     private var killSwitch = false
     private var blocking = false
     private var retryJob: Job? = null
+    /** From the Connect tap until OpenVPN has been asked to start. */
+    private var starting = false
+    private val debugLog = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+    /** Debug builds only: states and flags, never addresses or settings. */
+    private fun trace(what: String) {
+        if (debugLog) android.util.Log.d("OpenlaneEngine", "$what state=${_state.value::class.simpleName} userStopped=$userStopped starting=$starting blocking=$blocking block=$blockIsUp watch=$watchIsUp")
+    }
     private var lastProtocol: VpnProtocol = VpnProtocol.Auto
 
     override fun setKillSwitch(on: Boolean) {
@@ -122,6 +129,7 @@ class OpenVpnEngine(
         override fun onServiceDisconnected(name: ComponentName?) {
             service = null
             // The OpenVPN process died while we were connected: that's a drop.
+            if (UserStop.recent()) userStopped = true
             if (!inDnsOnly && !userStopped && _state.value is VpnState.Connected) onDrop()
             scope.launch { delay(1000); bindService(); restoreStatus() }
         }
@@ -189,6 +197,7 @@ class OpenVpnEngine(
         val wasWatching = watchIsUp
         blockIsUp = data?.getBoolean(KillSwitchService.KEY_BLOCKING) == true
         watchIsUp = data?.getBoolean(KillSwitchService.KEY_WATCHING) == true
+        trace("guard ${if (data == null) "gone" else "state"} wasWatching=$wasWatching")
         when {
             // Another VPN app took over; stop blocking rather than fight it.
             data?.getBoolean(KillSwitchService.KEY_REVOKED) == true ->
@@ -202,7 +211,8 @@ class OpenVpnEngine(
             data == null && wasUp && blocking -> blockTraffic()
             data == null && wasWatching && killSwitch && _state.value is VpnState.Connected -> watchTunnel()
             // The notification's Disconnect button ended the watch, so the coming stop isn't a drop.
-            data != null && wasWatching && !watchIsUp && killSwitch -> userStopped = true
+            // A new connection may already be starting; that one wasn't stopped.
+            data != null && wasWatching && !watchIsUp && killSwitch && !starting -> userStopped = true
         }
     }
 
@@ -224,24 +234,33 @@ class OpenVpnEngine(
             return
         }
         current = server; currentDns = dns; userStopped = false; lastProtocol = protocol
+        UserStop.clear()
+        starting = true
+        trace("connect")
         _state.value = VpnState.Connecting(server, "Asking for permission")
         val prepare = VpnService.prepare(context)
         if (prepare == null) start(server, config, protocol, dns)
         else askPermission(prepare) { ok ->
             if (ok) start(server, config, protocol, dns)
-            else _state.value = VpnState.Failed("Openlane needs permission to set up a VPN.")
+            else { starting = false; _state.value = VpnState.Failed("Openlane needs permission to set up a VPN.") }
         }
     }
 
     private fun start(server: Server, config: String, protocol: VpnProtocol, dns: DnsChoice) {
         scope.launch {
-            if (userStopped) return@launch // turned off again before the tunnel started
+            if (userStopped) {
+                // Turned off again before the tunnel started. Never leave the screen on Connecting.
+                starting = false
+                if (_state.value is VpnState.Connecting) _state.value = VpnState.Disconnected
+                return@launch
+            }
             val profile = try {
                 ConfigParser().run {
                     parseConfig(StringReader(debugFailOnce(config)))
                     convertProfile()
                 }
             } catch (e: Exception) {
+                starting = false
                 _state.value = VpnState.Failed("Couldn't read this server's settings. Pick another one.")
                 return@launch
             }
@@ -266,6 +285,8 @@ class OpenVpnEngine(
             ProfileManager.setTemporaryProfile(context, profile)
             _traffic.value = Traffic()
             VPNLaunchHelper.startOpenVpn(profile, context, "Openlane", true)
+            starting = false
+            trace("started")
             // OpenVPN keeps retrying a dead server forever; give up after a while instead.
             timeout?.cancel()
             timeout = scope.launch {
@@ -415,6 +436,7 @@ class OpenVpnEngine(
     /** The VPN went down without the user asking. With the kill switch on, block and keep retrying. */
     private fun onDrop() {
         val server = current
+        trace("drop")
         if (!killSwitch || server == null) { _state.value = VpnState.Disconnected; return }
         blocking = true
         blockTraffic()
@@ -452,6 +474,8 @@ class OpenVpnEngine(
     // Called from the OpenVPN status relay (any thread).
     override fun updateState(state: String?, logmessage: String?, localizedResId: Int, level: ConnectionStatus?, intent: Intent?) {
         if (inDnsOnly) return
+        if (level == ConnectionStatus.LEVEL_NOTCONNECTED && UserStop.recent()) userStopped = true
+        trace("openvpn $level")
         // The user turned the VPN off; don't let a restarted OpenVPN process reconnect on its own.
         if (userStopped && _state.value is VpnState.Disconnected && level != ConnectionStatus.LEVEL_NOTCONNECTED) {
             try { service?.stopVPN(false) } catch (_: Exception) {}

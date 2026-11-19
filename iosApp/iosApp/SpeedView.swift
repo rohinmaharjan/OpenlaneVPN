@@ -47,6 +47,7 @@ struct SpeedView: View {
                         .prominentButtonStyle()
                         .controlSize(.large)
                         .tint(test.running ? .red : .accentColor)
+                        .accessibilityIdentifier("speed.start")
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)

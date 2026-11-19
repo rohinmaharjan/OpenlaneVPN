@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AA00000000000000000003B0 /* OpenlaneUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000003F0 /* OpenlaneUITests.swift */; };
 		AA00000000000000000000B3 /* TunnelVpnEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000F6 /* TunnelVpnEngine.swift */; };
 		AA00000000000000000000B4 /* TunnelKitOpenVPN in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000D1 /* TunnelKitOpenVPN */; };
 		AA00000000000000000000B5 /* OpenlaneTunnel.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000F7 /* OpenlaneTunnel.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -34,6 +35,8 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		AA00000000000000000003F0 /* OpenlaneUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenlaneUITests.swift; sourceTree = "<group>"; };
+		AA00000000000000000003F1 /* OpenlaneUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = OpenlaneUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA00000000000000000000F6 /* TunnelVpnEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TunnelVpnEngine.swift; sourceTree = "<group>"; };
 		AA00000000000000000000F7 /* OpenlaneTunnel.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = OpenlaneTunnel.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA00000000000000000000F8 /* PacketTunnelProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PacketTunnelProvider.swift; sourceTree = "<group>"; };
@@ -61,6 +64,13 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		AA00000000000000000003P1 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		AA00000000000000000000P3 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -107,6 +117,13 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXContainerItemProxy section */
+		AA00000000000000000003X1 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA00000000000000000000R1 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AA00000000000000000000T1;
+			remoteInfo = iosApp;
+		};
 		AA00000000000000000000X1 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = AA00000000000000000000R1 /* Project object */;
@@ -124,6 +141,11 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXTargetDependency section */
+		AA00000000000000000003X2 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AA00000000000000000000T1 /* iosApp */;
+			targetProxy = AA00000000000000000003X1 /* PBXContainerItemProxy */;
+		};
 		AA00000000000000000000X2 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = AA00000000000000000000T2 /* OpenlaneTunnel */;
@@ -137,12 +159,21 @@
 /* End PBXTargetDependency section */
 
 /* Begin PBXGroup section */
+		AA00000000000000000003G0 /* OpenlaneUITests */ = {
+			isa = PBXGroup;
+			children = (
+				AA00000000000000000003F0 /* OpenlaneUITests.swift */,
+			);
+			path = OpenlaneUITests;
+			sourceTree = "<group>";
+		};
 		AA00000000000000000000G1 = {
 			isa = PBXGroup;
 			children = (
 				AA00000000000000000000G2 /* iosApp */,
 				AA00000000000000000000G4 /* OpenlaneTunnel */,
 				AA00000000000000000000G6 /* OpenlaneWidget */,
+				AA00000000000000000003G0 /* OpenlaneUITests */,
 				AA00000000000000000000G5 /* Frameworks */,
 				AA00000000000000000000G3 /* Products */,
 			);
@@ -174,6 +205,7 @@
 				AA00000000000000000000F5 /* iosApp.app */,
 				AA00000000000000000000F7 /* OpenlaneTunnel.appex */,
 				AA00000000000000000002F5 /* OpenlaneWidget.appex */,
+				AA00000000000000000003F1 /* OpenlaneUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -210,6 +242,23 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		AA00000000000000000003T0 /* OpenlaneUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA00000000000000000003L0 /* Build configuration list for PBXNativeTarget "OpenlaneUITests" */;
+			buildPhases = (
+				AA00000000000000000003P0 /* Sources */,
+				AA00000000000000000003P1 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				AA00000000000000000003X2 /* PBXTargetDependency */,
+			);
+			name = OpenlaneUITests;
+			productName = OpenlaneUITests;
+			productReference = AA00000000000000000003F1 /* OpenlaneUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 		AA00000000000000000000T1 /* iosApp */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = AA00000000000000000000L2 /* Build configuration list for PBXNativeTarget "iosApp" */;
@@ -282,6 +331,11 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastSwiftUpdateCheck = 1600;
 				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					AA00000000000000000003T0 = {
+						TestTargetID = AA00000000000000000000T1;
+					};
+				};
 			};
 			buildConfigurationList = AA00000000000000000000L1 /* Build configuration list for PBXProject "iosApp" */;
 			compatibilityVersion = "Xcode 14.0";
@@ -303,6 +357,7 @@
 				AA00000000000000000000T1 /* iosApp */,
 				AA00000000000000000000T2 /* OpenlaneTunnel */,
 				AA00000000000000000000T3 /* OpenlaneWidget */,
+				AA00000000000000000003T0 /* OpenlaneUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -319,6 +374,14 @@
 
 
 /* Begin PBXSourcesBuildPhase section */
+		AA00000000000000000003P0 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA00000000000000000003B0 /* OpenlaneUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		AA00000000000000000000P2 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -358,6 +421,34 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
+		AA00000000000000000003C0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 2Y69DCQACD;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.eynoratech.openlanevpn.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = iosApp;
+			};
+			name = Debug;
+		};
+		AA00000000000000000003C1 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 2Y69DCQACD;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.eynoratech.openlanevpn.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = iosApp;
+			};
+			name = Release;
+		};
 		AA00000000000000000000C1 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -524,6 +615,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		AA00000000000000000003L0 /* Build configuration list for PBXNativeTarget "OpenlaneUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA00000000000000000003C0 /* Debug */,
+				AA00000000000000000003C1 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		AA00000000000000000000L1 /* Build configuration list for PBXProject "iosApp" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

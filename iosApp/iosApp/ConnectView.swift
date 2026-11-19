@@ -38,10 +38,12 @@ struct ConnectView: View {
                             .font(.title.bold())
                             .foregroundStyle(titleColor)
                             .contentTransition(.interpolate)
+                            .accessibilityIdentifier("connect.status")
                         subtitle
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
+                            .accessibilityIdentifier("connect.detail")
                     }
                     .animation(.default, value: phase)
 
@@ -228,6 +230,7 @@ private struct PowerButton: View {
         .background { ring }
         .animation(.smooth(duration: 0.45), value: phase)
         .accessibilityLabel(phase == .off || phase == .failed ? "Connect" : "Disconnect")
+        .accessibilityIdentifier("connect.power")
     }
 
     private var ring: some View {

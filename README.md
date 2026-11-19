@@ -134,3 +134,18 @@ export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 (cd iosApp/OpenlaneKit && swift test)           # iOS logic tests
 open iosApp/iosApp.xcodeproj                    # iOS: run the iosApp scheme
 ```
+
+### iOS UI tests on an iPhone
+
+`iosApp/OpenlaneUITests` taps through the app on a real iPhone: onboarding, every tab, the Settings pages and toggles, custom DNS checks, saving and deleting a profile, Locations search and favourites, and two real VPN checks:
+- **Full VPN:** connects, checks that the public address changed (Cloudflare's trace page, read by the test runner, whose traffic follows the VPN like any app's), then disconnects and checks the internet is back to normal.
+- **DNS only:** blocks `example.com`, connects, checks the address is unchanged and `example.com` no longer loads, then removes the block.
+- **Speed test:** only with `OPENLANE_SPEED=1`, because it uses 100–200 MB.
+
+```bash
+iosApp/run-ui-tests.sh                                   # all of them, on the first connected iPhone
+iosApp/run-ui-tests.sh testFullVpnConnectsAndChangesIp   # one test
+OPENLANE_SPEED=1 iosApp/run-ui-tests.sh                  # include the speed test
+```
+
+The iPhone needs to be plugged in (or paired over Wi-Fi), unlocked, trusting this Mac, with Developer Mode on (Settings → Privacy & Security). Set Auto-Lock to Never while the tests run. If the phone has no Openlane VPN configuration yet, the first connect shows iOS's "Add VPN Configurations" prompt: the test taps Allow, but iOS then asks for the passcode, which you enter. In the simulator the VPN tests skip, because it can't run VPNs. Tested on the iPhone 13: all 8 pass in about 4½ minutes (the speed test was skipped). The kill switch can't be tested this way, because a UI test can't kill the tunnel process.

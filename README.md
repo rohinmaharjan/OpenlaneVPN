@@ -82,6 +82,10 @@ Market research, server locations and the store listing are in [RESEARCH.md](RES
   - **Wi-Fi off and on with the app closed:** no traffic left outside the tunnel. There was no internet for about 4 seconds after Wi-Fi returned, then the VPN reconnected.
   - **Release build:** killing OpenVPN raised the block in 40 ms, and the VPN was back in about 5 seconds. Disconnect on the notification left the internet working with no block.
   - **Reboot:** the VPN does not come back after a restart without Always-on, and the internet is open, with no leftover block. The kill switch setting is kept, and Connect works as usual. To be protected from boot, use Always-on VPN.
+  - **Wi-Fi to mobile data:** with Wi-Fi turned off, the VPN moved to mobile data in about 7 seconds on the same session, and in about 8 seconds back to Wi-Fi. Nothing went around the tunnel, and there was no false block.
+  - **Screen off for 30 minutes,** unplugged and in forced Doze: the VPN stayed connected and working at every check (every 30 seconds).
+  - **Home-screen widget and Quick Settings tile:** both connect (through the app, which may need to ask for VPN permission) and disconnect, and their labels follow the VPN. The widget works after a force-stop too, though slower (about 18 seconds) because the app starts cold. The tile used to stay "on" after turning the VPN off from it until Control Centre was reopened; it now redraws while showing, and trusts the app's state over Android's, which still lists the VPN for a moment after it stops.
+  - **Split tunneling "Only", protocols UDP and TCP, auto-connect on open, and "Connect on Wi-Fi"** all worked.
 - Twice the app stayed on "Connecting" with no OpenVPN process running, and tapping again connected. It didn't happen again in 38 connect and disconnect cycles. One likely cause is fixed: a stop message arriving just after Connect made the app skip starting OpenVPN and its 30-second timeout.
 - A VPN Gate server can connect and still pass no traffic (one Russia UDP server did). The app shows "Protected" then, because it doesn't check that traffic flows.
 - Not yet tested on a second Android phone.

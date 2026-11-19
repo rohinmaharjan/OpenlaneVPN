@@ -18,6 +18,7 @@ import android.widget.RemoteViews
 import com.openlane.vpn.MainActivity
 import com.openlane.vpn.R
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.lang.ref.WeakReference
 
 data class QuickStatus(val active: Boolean, val text: String)
 
@@ -42,6 +43,8 @@ object QuickControls {
     @Volatile var toggleNow: (() -> Unit)? = null
     @Volatile var isActive = false; private set
     @Volatile var status = "Not protected"; private set
+    /** The tile while Control Centre shows it. Android only redraws it when told to. */
+    @Volatile internal var listeningTile: WeakReference<OpenlaneTile>? = null
     /** The last state the app reported, or null if this process hasn't seen one. */
     @Volatile private var lastState: VpnState? = null
 
@@ -49,6 +52,9 @@ object QuickControls {
         lastState = state
         apply(quickStatus(state, vpnUp = state is VpnState.Connected || state is VpnState.Blocked))
         runCatching { TileService.requestListeningState(context, ComponentName(context, OpenlaneTile::class.java)) }
+        // Already showing: requestListeningState does nothing then, so redraw it here. Android can
+        // still list the VPN for a moment after a disconnect, so trust the app's report here.
+        listeningTile?.get()?.redraw(checkAndroid = false)
         val widgets = AppWidgetManager.getInstance(context) ?: return
         val ids = widgets.getAppWidgetIds(ComponentName(context, OpenlaneWidget::class.java))
         if (ids.isNotEmpty()) widgets.updateAppWidget(ids, widgetViews(context))
@@ -119,8 +125,23 @@ class OpenlaneWidget : AppWidgetProvider() {
 
 class OpenlaneTile : TileService() {
     override fun onStartListening() {
+        QuickControls.listeningTile = WeakReference(this)
+        redraw(checkAndroid = true)
+    }
+
+    override fun onStopListening() {
+        if (QuickControls.listeningTile?.get() === this) QuickControls.listeningTile = null
+    }
+
+    override fun onDestroy() {
+        onStopListening()
+        super.onDestroy()
+    }
+
+    /** [checkAndroid]: the app may have died since its last report, so ask Android whether the VPN is up. */
+    internal fun redraw(checkAndroid: Boolean) {
         val tile = qsTile ?: return
-        QuickControls.sync(this)
+        if (checkAndroid) QuickControls.sync(this)
         tile.state = if (QuickControls.isActive) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.label = "Openlane"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) tile.subtitle = QuickControls.status

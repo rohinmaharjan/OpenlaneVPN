@@ -78,8 +78,16 @@ struct FallbackTests {
         func disconnect() { emit(.disconnected) }
         func setKillSwitch(_ on: Bool) {}
         func fail() { emit(.failed("refused")) }
+        func reassert() {
+            guard case let .connected(server, _, _, _) = state else { return }
+            emit(.blocked(server: server))
+        }
         func succeed() {
-            guard case let .connecting(server, _) = state else { return }
+            let server: Server?
+            switch state {
+            case let .connecting(s, _), let .blocked(s): server = s
+            default: return
+            }
             emit(.connected(server: server, since: .now, protocol: .openVpnTcp, dns: DnsChoice.providers[0]))
         }
     }
@@ -241,6 +249,13 @@ struct FeatureTests {
         #expect(!DnsFilter.isBlocked("com", in: list))
     }
 
+    @Test func encryptedDnsDiscoveryIsAnsweredLocally() {
+        #expect(DnsFilter.answeredLocally("_dns.resolver.arpa"))
+        #expect(DnsFilter.answeredLocally("_DNS.Resolver.Arpa."))
+        #expect(!DnsFilter.answeredLocally("example.com"))
+        #expect(!DnsFilter.answeredLocally("arpa"))
+    }
+
     @Test func blockedReplySaysNoSuchDomain() throws {
         let q = query("ads.example.com")
         #expect(DnsFilter.queriedName(q) == "ads.example.com")
@@ -257,4 +272,124 @@ struct FeatureTests {
         #expect(rules.onDemandPlan(killSwitch: true) == [.connect(.any)])
         #expect(AutoConnectRules(trustedWifi: ["Home"]).onDemandPlan(killSwitch: false).isEmpty)
     }
+}
+
+/// Servers that connect but pass no traffic.
+@MainActor
+struct DeadServerTests {
+    typealias FakeEngine = FallbackTests.FakeEngine
+
+    private func server(_ id: String) -> Server {
+        Server(id: id, countryCode: "JP", country: id, host: id, ip: "192.0.2.1", tcpPort: nil, reportedPingMs: nil,
+               speedMbps: 1, sessions: 1, score: 1, protocols: [.openVpnTcp], openVpnConfig: "client", operator: "")
+    }
+
+    /// Servers a…e, fastest first; traffic gets through every server except the `dead` ones.
+    private func setup(dead: Set<String>) async -> (AppModel, FakeEngine) {
+        let engine = FakeEngine()
+        let list = ["a", "b", "c", "d", "e"].map { server($0) }
+        let model = AppModel(store: MemoryStore(), engine: engine, source: FallbackTests.FakeSource(list: list),
+                             trafficCheck: { @MainActor in
+                                 guard case let .connected(s, _, _, _) = engine.state, let s else { return false }
+                                 return !dead.contains(s.id)
+                             })
+        await model.refresh()
+        for (i, s) in list.enumerated() { model.measured[s.id] = 50 + i * 10 }
+        return (model, engine)
+    }
+
+    /// Connects whatever the engine is trying, then lets the traffic check finish.
+    private func connectAndCheck(_ engine: FakeEngine) async {
+        engine.succeed()
+        for _ in 0..<20 { await Task.yield() }
+    }
+
+    @Test func aWorkingServerStays() async {
+        let (model, engine) = await setup(dead: [])
+        model.toggleConnection()
+        await connectAndCheck(engine)
+        #expect(engine.tried == ["a"])
+        #expect(!model.connectedButNoTraffic)
+    }
+
+    @Test func anAutomaticPickMovesOnFromADeadServer() async {
+        let (model, engine) = await setup(dead: ["a"])
+        model.toggleConnection()
+        await connectAndCheck(engine)
+        await connectAndCheck(engine)
+        #expect(engine.tried == ["a", "b"])
+        #expect(!model.connectedButNoTraffic)
+        // The dead one is skipped next time too.
+        model.toggleConnection(); model.toggleConnection()
+        #expect(engine.tried.last == "b")
+    }
+
+    @Test func movingOnStopsAfterThreeDeadServers() async {
+        let (model, engine) = await setup(dead: ["a", "b", "c", "d", "e"])
+        model.toggleConnection()
+        for _ in 0..<6 { await connectAndCheck(engine) }
+        #expect(engine.tried == ["a", "b", "c", "d"])
+        #expect(model.connectedButNoTraffic)
+    }
+
+    @Test func aHandPickedDeadServerStaysWithAHint() async {
+        let (model, engine) = await setup(dead: ["d"])
+        model.select(model.servers[3])
+        model.toggleConnection()
+        await connectAndCheck(engine)
+        #expect(engine.tried == ["d"])
+        #expect(model.connectedButNoTraffic)
+
+        model.useFastestInstead()
+        await connectAndCheck(engine)
+        #expect(engine.tried == ["d", "a"])
+        #expect(model.isAutoPick)
+        #expect(!model.connectedButNoTraffic)
+    }
+
+    @Test func aBriefReconnectDoesNotRestartTheCheck() async {
+        let calls = Calls()
+        let engine = FakeEngine()
+        let list = ["a", "b"].map { server($0) }
+        let model = AppModel(store: MemoryStore(), engine: engine, source: FallbackTests.FakeSource(list: list),
+                             trafficCheck: { await calls.next() })
+        await model.refresh()
+        model.measured = ["a": 50, "b": 60]
+        model.toggleConnection()
+        engine.succeed()               // first check starts (and will say "dead")
+        engine.reassert(); engine.succeed() // the tunnel blips and comes back
+        for _ in 0..<20 { await Task.yield() }
+        #expect(await calls.count == 1)
+        await calls.finish(false)
+        for _ in 0..<20 { await Task.yield() }
+        #expect(engine.tried == ["a", "b"])
+    }
+
+    @Test func aDeadVerdictCountsWhileTheTunnelIsReconnecting() async {
+        let calls = Calls()
+        let engine = FakeEngine()
+        let model = AppModel(store: MemoryStore(), engine: engine,
+                             source: FallbackTests.FakeSource(list: ["a", "b"].map { server($0) }),
+                             trafficCheck: { await calls.next() })
+        await model.refresh()
+        model.measured = ["a": 50, "b": 60]
+        model.toggleConnection()
+        engine.succeed()
+        engine.reassert() // the check answers while the tunnel is mid-blip
+        for _ in 0..<20 { await Task.yield() }
+        await calls.finish(false)
+        for _ in 0..<20 { await Task.yield() }
+        #expect(engine.tried == ["a", "b"])
+    }
+}
+
+/// A traffic check the test answers by hand.
+actor Calls {
+    private(set) var count = 0
+    private var waiting: [CheckedContinuation<Bool, Never>] = []
+    func next() async -> Bool {
+        count += 1
+        return await withCheckedContinuation { waiting.append($0) }
+    }
+    func finish(_ result: Bool) { waiting.forEach { $0.resume(returning: result) }; waiting.removeAll() }
 }

@@ -84,15 +84,45 @@ final class DnsTunnel {
         guard let q = DnsPackets.parseQuery(packet) else { return }
         add(out: Int64(packet.count))
         let current = resolver
-        if let name = DnsFilter.queriedName(q.payload), DnsFilter.isBlocked(name, in: current.blocked),
+        if let name = DnsFilter.queriedName(q.payload),
+           DnsFilter.answeredLocally(name) || DnsFilter.isBlocked(name, in: current.blocked),
            let answer = DnsFilter.blockedReply(q.payload) {
+            debugLog(q.payload, "answered here")
             send(answer, to: q)
             return
         }
         resolve(q.payload, servers: current.servers, encrypted: current.encrypted) { [weak self] answer in
-            guard let self, self.running, let answer else { return }
+            guard let self, self.running, let answer else { self?.debugLog(q.payload, "no answer"); return }
+            let a = [UInt8](answer)
+            self.debugLog(q.payload, a.count >= 8 ? "rcode \(a[3] & 0x0F), \(Int(a[6]) << 8 | Int(a[7])) answers" : "short answer")
             self.send(answer, to: q)
         }
+    }
+
+    /// Debug builds only: one line per lookup (name, type, outcome) in the app group's
+    /// `Library/Caches/dns-debug.log`, kept under 200 KB. Copy it off with `devicectl device copy from
+    /// --domain-type appGroupDataContainer --domain-identifier group.com.eynoratech.openlanevpn`.
+    private func debugLog(_ query: Data, _ outcome: String) {
+        #if DEBUG
+        let m = [UInt8](query)
+        guard let name = DnsFilter.queriedName(query),
+              let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.eynoratech.openlanevpn")
+        else { return }
+        var i = 12
+        while i < m.count, m[i] != 0 { i += Int(m[i]) + 1 }
+        let type = i + 2 < m.count ? Int(m[i + 1]) << 8 | Int(m[i + 2]) : 0
+        let line = "\(Date().formatted(.iso8601.time(includingFractionalSeconds: true))) \(name) type \(type): \(outcome)\n"
+        let url = dir.appending(path: "Library/Caches/dns-debug.log")
+        lock.lock(); defer { lock.unlock() }
+        if let size = try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int, size > 200_000 {
+            try? FileManager.default.removeItem(at: url)
+        }
+        if let h = try? FileHandle(forWritingTo: url) {
+            h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close()
+        } else {
+            try? Data(line.utf8).write(to: url)
+        }
+        #endif
     }
 
     private func send(_ answer: Data, to q: DnsPackets.Query) {

@@ -32,6 +32,9 @@ struct ConnectView: View {
                     if !dnsMode && model.vpnLooksSlow && phase == .off {
                         slowHint.transition(.move(edge: .top).combined(with: .opacity))
                     }
+                    if !dnsMode && model.connectedButNoTraffic && phase == .on {
+                        noTrafficHint.transition(.move(edge: .top).combined(with: .opacity))
+                    }
 
                     VStack(spacing: 6) {
                         Text(title)
@@ -60,6 +63,7 @@ struct ConnectView: View {
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
                 .animation(.snappy, value: model.vpnLooksSlow)
+                .animation(.snappy, value: model.connectedButNoTraffic)
                 .animation(.snappy, value: model.mode)
             }
             .background(Color(.systemGroupedBackground))
@@ -116,6 +120,19 @@ struct ConnectView: View {
         .card()
     }
 
+    private var noTrafficHint: some View {
+        HStack {
+            Label("This server isn't passing traffic.", systemImage: "exclamationmark.triangle")
+                .font(.subheadline)
+            Spacer()
+            Button("Use fastest") { model.useFastestInstead() }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .accessibilityIdentifier("connect.useFastest")
+        }
+        .card()
+    }
+
     private var stats: some View {
         let on = phase == .on
         let traffic = model.engine.traffic
@@ -160,6 +177,7 @@ struct ConnectView: View {
             .card()
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("connect.server")
     }
 
     private var dnsCard: some View {
@@ -197,6 +215,7 @@ private struct Stat: View {
                 .font(.title3.weight(.semibold).monospacedDigit())
                 .contentTransition(.numericText())
                 .animation(.default, value: value)
+                .accessibilityIdentifier("stat.\(title)")
         }
         .card()
     }

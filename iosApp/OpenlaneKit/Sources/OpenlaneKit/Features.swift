@@ -70,6 +70,16 @@ public enum DnsFilter {
         }
     }
 
+    /// Names the tunnel always answers itself.
+    ///
+    /// `resolver.arpa` is how iOS discovers an encrypted resolver for a DNS server (DDR, RFC 9462).
+    /// Passed on, Cloudflare or AdGuard answer with their DNS-over-HTTPS address, and iOS accepts it
+    /// without checking certificates because the tunnel's DNS address is private. Apps using URLSession
+    /// then ask that provider directly, skipping the tunnel's blocked domains.
+    public static func answeredLocally(_ name: String) -> Bool {
+        isBlocked(name, in: ["resolver.arpa"])
+    }
+
     /// The name asked about, or nil if the message isn't a plain query.
     public static func queriedName(_ query: Data) -> String? { question([UInt8](query))?.name }
 

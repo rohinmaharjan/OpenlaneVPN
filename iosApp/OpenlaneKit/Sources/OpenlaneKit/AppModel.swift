@@ -69,10 +69,25 @@ public final class AppModel {
     @ObservationIgnored private var fallbacks: [Server] = []
     @ObservationIgnored private var attempting: Server?
 
-    public init(store: KeyValueStore, engine: any VpnEngine, source: any ServerSource) {
+    /// Whether traffic gets out through the tunnel; asked after each Full VPN connect.
+    @ObservationIgnored private let trafficCheck: @Sendable () async -> Bool
+    @ObservationIgnored private var checking: Task<Void, Never>?
+    /// The server `checking` is about, while it runs.
+    @ObservationIgnored private var checkingId: String?
+    /// Dead servers swapped since the user last pressed connect (an automatic pick moves on at most this often).
+    @ObservationIgnored private var deadSwaps = 0
+    public static let maxDeadSwaps = 3
+    /// The hand-picked server connected but passes no traffic: the Connect screen offers the fastest one instead.
+    public private(set) var connectedButNoTraffic = false
+    /// Debug builds: where the app writes what the traffic check decided.
+    @ObservationIgnored public var debugLog: ((String) -> Void)?
+
+    public init(store: KeyValueStore, engine: any VpnEngine, source: any ServerSource,
+                trafficCheck: @escaping @Sendable () async -> Bool = { true }) {
         self.store = store
         self.engine = engine
         self.source = source
+        self.trafficCheck = trafficCheck
         onboarded = store.string("onboarded") == "1"
         theme = store.string("theme").flatMap(ThemeMode.init) ?? .system
         vpnProtocol = store.string("protocol").flatMap(VpnProtocol.init) ?? .auto
@@ -189,6 +204,7 @@ public final class AppModel {
 
     /// Pick a server (nil = fastest). Reconnects if already connected.
     public func select(_ s: Server?) {
+        deadSwaps = 0
         selectedId = s?.id
         store.set("selected", s?.id)
         if mode == .vpn { reconnectIfActive() }
@@ -248,6 +264,7 @@ public final class AppModel {
             connectWhenReady = false
             engine.disconnect()
         } else if canConnect {
+            deadSwaps = 0
             connectNow()
         } else {
             connectWhenReady = true
@@ -264,6 +281,9 @@ public final class AppModel {
     }
 
     private func connectNow() {
+        checking?.cancel()
+        checkingId = nil
+        connectedButNoTraffic = false
         switch mode {
         case .vpn:
             guard let first = selected else { return }
@@ -287,12 +307,51 @@ public final class AppModel {
                 attempting = next
                 engine.connect(next, protocol: vpnProtocol, dns: dnsInUse)
             }
-        case .connected, .disconnected:
+        case let .connected(server, _, _, _):
             fallbacks.removeAll()
             attempting = nil
+            if mode == .vpn, let server { checkTraffic(through: server) }
+        case .disconnected:
+            fallbacks.removeAll()
+            attempting = nil
+            checking?.cancel()
+            checkingId = nil
+            connectedButNoTraffic = false
         default:
-            break
+            break // a brief reconnect of the same server doesn't stop its check
         }
+    }
+
+    /// Some servers accept the connection and then pass nothing, so "Protected" alone proves little.
+    /// An automatic pick moves on to the next fastest server; a hand-picked one stays, with a hint.
+    private func checkTraffic(through server: Server) {
+        if checkingId == server.id { return } // already checking this one
+        checking?.cancel()
+        connectedButNoTraffic = false
+        checkingId = server.id
+        let check = trafficCheck
+        checking = Task { [weak self] in
+            let works = await check()
+            guard !Task.isCancelled, let self else { return }
+            self.checkingId = nil
+            // Still on this server (connected, or briefly reconnecting to it)?
+            self.debugLog?("verdict for \(server.host): \(works ? "works" : "dead"), state \(self.engine.state), auto \(self.isAutoPick), swaps \(self.deadSwaps)")
+            guard !works, self.liveServer?.id == server.id else { return }
+            self.failing.insert(server.id)
+            if self.isAutoPick && self.deadSwaps < Self.maxDeadSwaps {
+                self.deadSwaps += 1
+                self.connectNow()
+            } else {
+                self.connectedButNoTraffic = true
+            }
+        }
+    }
+
+    /// From the no-traffic hint: give up the hand-picked server for the fastest working one.
+    public func useFastestInstead() {
+        deadSwaps = 0
+        select(nil)
+        if !engine.state.isActive { connectNow() }
     }
 
     // MARK: Settings
@@ -301,17 +360,21 @@ public final class AppModel {
     public func replayOnboarding() { onboarded = false; store.set("onboarded", nil) }
     public func updateTheme(_ t: ThemeMode) { theme = t; store.set("theme", t.rawValue) }
 
-    public func updateProtocol(_ p: VpnProtocol) {
-        vpnProtocol = p
-        store.set("protocol", p.rawValue)
-        // Move off the current server only if it doesn't offer the new protocol.
-        let live: Server? = switch engine.state {
+    /// The server the tunnel is on or getting onto, if any.
+    private var liveServer: Server? {
+        switch engine.state {
         case let .connected(server, _, _, _): server
         case let .connecting(server, _): server
         case let .blocked(server): server
         default: nil
         }
-        if mode == .vpn, let live, !p.matches(live) { connectNow() }
+    }
+
+    public func updateProtocol(_ p: VpnProtocol) {
+        vpnProtocol = p
+        store.set("protocol", p.rawValue)
+        // Move off the current server only if it doesn't offer the new protocol.
+        if mode == .vpn, let live = liveServer, !p.matches(live) { connectNow() }
     }
 
     public func updateAutoConnect(_ v: Bool) { autoConnect = v; store.set("autoConnect", v ? "1" : "0") }

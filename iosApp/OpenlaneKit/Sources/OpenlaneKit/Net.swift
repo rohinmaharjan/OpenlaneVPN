@@ -126,3 +126,34 @@ final class SpeedTransport: NSObject, URLSessionDataDelegate, @unchecked Sendabl
         }
     }
 }
+
+/// Whether a small page loads: keeps trying for up to `within` seconds, since a fresh tunnel can
+/// fail fast for a moment while its routes settle. Any of the probe pages answering is enough.
+public func internetReachable(within: TimeInterval = 15) async -> Bool {
+    let config = URLSessionConfiguration.ephemeral
+    config.timeoutIntervalForRequest = 4
+    config.waitsForConnectivity = false
+    config.requestCachePolicy = .reloadIgnoringLocalCacheData
+    let session = URLSession(configuration: config)
+    defer { session.invalidateAndCancel() }
+    let probes = ["https://cp.cloudflare.com/generate_204", "https://captive.apple.com/hotspot-detect.html"]
+        .compactMap(URL.init(string:))
+    let deadline = Date.now.addingTimeInterval(within)
+    repeat {
+        if Task.isCancelled { return true }
+        let ok = await withTaskGroup(of: Bool.self) { group in
+            for url in probes {
+                group.addTask {
+                    guard let (_, response) = try? await session.data(from: url),
+                          let http = response as? HTTPURLResponse else { return false }
+                    return http.statusCode < 400
+                }
+            }
+            for await ok in group where ok { group.cancelAll(); return true }
+            return false
+        }
+        if ok { return true }
+        try? await Task.sleep(for: .seconds(1.5))
+    } while Date.now < deadline
+    return false
+}

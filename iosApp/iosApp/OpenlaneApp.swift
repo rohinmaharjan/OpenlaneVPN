@@ -21,9 +21,18 @@ struct OpenlaneApp: App {
         // The simulator can't run VPNs; a stand-in tunnel keeps the app usable there.
         let engine: any VpnEngine = DemoVpnEngine()
         #else
-        let engine: any VpnEngine = TunnelVpnEngine()
+        let tunnel = TunnelVpnEngine()
+        #if DEBUG
+        if CommandLine.arguments.contains("-openlane-stop-vpn") { tunnel.forceStop() }
         #endif
-        return AppModel(store: DefaultsStore(), engine: engine, source: VpnGateSource())
+        let engine: any VpnEngine = tunnel
+        #endif
+        let model = AppModel(store: DefaultsStore(), engine: engine, source: VpnGateSource(),
+                             trafficCheck: { await trafficGetsThrough() })
+        #if DEBUG
+        model.debugLog = { debugCheckLog($0) }
+        #endif
+        return model
     }()
 
     var body: some Scene {
@@ -33,3 +42,33 @@ struct OpenlaneApp: App {
         }
     }
 }
+
+/// After a Full VPN connect: does traffic get out through the tunnel?
+@Sendable private func trafficGetsThrough() async -> Bool {
+    #if DEBUG
+    // For testing the dead-server swap: while `Documents/debug-dead-next` exists, one server
+    // "passes no traffic" (after 15 s, so a UI test sees the first server) and the file is removed.
+    if (try? FileManager.default.removeItem(at: URL.documentsDirectory.appending(path: "debug-dead-next"))) != nil {
+        debugCheckLog("check: pretending this server is dead")
+        try? await Task.sleep(for: .seconds(15))
+        return false
+    }
+    let works = await internetReachable()
+    debugCheckLog("check: traffic \(works ? "gets through" : "doesn't get through")")
+    return works
+    #else
+    return await internetReachable()
+    #endif
+}
+
+#if DEBUG
+private func debugCheckLog(_ line: String) {
+    let url = URL.documentsDirectory.appending(path: "debug-checks.log")
+    let text = "\(Date.now.formatted(date: .omitted, time: .standard)) \(line)\n"
+    if let h = try? FileHandle(forWritingTo: url) {
+        h.seekToEndOfFile(); h.write(Data(text.utf8)); try? h.close()
+    } else {
+        try? Data(text.utf8).write(to: url)
+    }
+}
+#endif

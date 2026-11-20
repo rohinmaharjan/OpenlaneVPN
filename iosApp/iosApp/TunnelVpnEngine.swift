@@ -34,6 +34,11 @@ final class TunnelVpnEngine: VpnEngine {
     @ObservationIgnored private var attemptStarted = false
     @ObservationIgnored private var timeout: Task<Void, Never>?
     @ObservationIgnored private var counter: Task<Void, Never>?
+    /// Restarting a tunnel that died with the kill switch on (see `restartAfterDrop`).
+    @ObservationIgnored private var restart: Task<Void, Never>?
+    @ObservationIgnored private var restartDelay: Double = 1
+    /// The last configuration change queued; each one waits for the one before (see `enqueue`).
+    @ObservationIgnored private var configWork: Task<Void, Never>?
 
     init() {
         NotificationCenter.default.addObserver(forName: .NEVPNStatusDidChange, object: nil, queue: .main) { [weak self] note in
@@ -69,13 +74,14 @@ final class TunnelVpnEngine: VpnEngine {
     func setAutoRules(_ rules: AutoConnectRules) {
         guard rules != autoRules else { return }
         autoRules = rules
-        Task {
-            guard let m = try? await loadManager(), m.protocolConfiguration != nil else { return }
+        enqueue {
             // Rules already armed must change even while trusted Wi-Fi keeps the VPN off.
             // If the user turned the VPN off they stay off until the next connection.
-            guard state.isActive || m.isOnDemandEnabled else { return }
-            applyOnDemand(to: m)
-            try? await m.saveToPreferences()
+            _ = try? await self.update { m in
+                guard m.protocolConfiguration != nil, self.state.isActive || m.isOnDemandEnabled else { return false }
+                self.applyOnDemand(to: m)
+                return true
+            }
         }
     }
 
@@ -84,6 +90,7 @@ final class TunnelVpnEngine: VpnEngine {
             emit(.failed("This server has no OpenVPN settings. Pick another one."))
             return
         }
+        restart?.cancel()
         dnsMode = false
         current = server; currentDns = dns
         userStopped = false; wasConnected = false; attemptStarted = false
@@ -115,8 +122,9 @@ final class TunnelVpnEngine: VpnEngine {
         timeout = Task {
             try? await Task.sleep(for: .seconds(30))
             guard !Task.isCancelled, case .connecting = state, !wasConnected else { return }
-            emit(.failed("\(server.country) server didn't answer. Try another one."))
+            // Stop first: the app may start the next server as soon as it hears "failed".
             stopTunnel()
+            emit(.failed("\(server.country) server didn't answer. Try another one."))
         }
     }
 
@@ -138,8 +146,12 @@ final class TunnelVpnEngine: VpnEngine {
            m.connection.status == .connected, let session = m.connection as? NETunnelProviderSession,
            let data = try? JSONSerialization.data(withJSONObject: cfg) {
             try? session.sendProviderMessage(data) { _ in }
-            (m.protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration = cfg
-            m.saveToPreferences { _ in }
+            enqueue {
+                _ = try? await self.update { m in
+                    (m.protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration = cfg
+                    return true
+                }
+            }
             emit(.connected(server: nil, since: since, protocol: nil, dns: dns))
             return
         }
@@ -154,9 +166,20 @@ final class TunnelVpnEngine: VpnEngine {
         save(proto)
     }
 
+    /// Debug builds only (launch argument `-openlane-stop-vpn`, used by run-ui-tests.sh): turns the
+    /// VPN and its on-demand rule off whatever state the app thinks it's in, so a phone left offline by
+    /// a failed test (kill switch holding traffic) gets its internet back without anyone touching it.
+    func forceStop() {
+        userStopped = true
+        timeout?.cancel()
+        restart?.cancel()
+        stopTunnel()
+    }
+
     func disconnect() {
         userStopped = true
         timeout?.cancel()
+        restart?.cancel()
         guard state != .disconnected else { return }
         emit(.disconnecting)
         stopTunnel()
@@ -181,6 +204,8 @@ final class TunnelVpnEngine: VpnEngine {
             }
         case .connected:
             timeout?.cancel()
+            restart?.cancel()
+            restartDelay = 1
             wasConnected = true
             if !isConnected {
                 if state == .disconnected || (current == nil && !dnsMode) { resume() }
@@ -199,7 +224,15 @@ final class TunnelVpnEngine: VpnEngine {
             if userStopped || state == .disconnecting {
                 emit(.disconnected)
             } else if case .connecting = state, !wasConnected {
+                // The on-demand rule (kill switch, auto-connect) would otherwise stay armed and,
+                // with the kill switch on, keep the phone offline waiting for a tunnel that never comes.
+                stopTunnel()
                 emit(.failed(failure()))
+            } else if (isConnected || isBlocked) && killSwitch && !dnsMode {
+                // The tunnel died (crashed or was killed) with the kill switch on: iOS keeps holding
+                // all traffic, but it backs off restarting a tunnel that keeps dying, so restart it here.
+                emit(.blocked(server: current))
+                restartAfterDrop()
             } else if isConnected || isBlocked || isConnecting {
                 // Includes iOS turning the VPN off on trusted Wi-Fi.
                 emit(.disconnected)
@@ -207,6 +240,23 @@ final class TunnelVpnEngine: VpnEngine {
             wasConnected = false
         @unknown default:
             break
+        }
+    }
+
+    /// Starts the same tunnel again after a short wait, waiting longer each time it fails (up to 30 s),
+    /// while the screen says "Internet blocked". Disconnect or a new connection stops it.
+    private func restartAfterDrop() {
+        restart?.cancel()
+        let delay = restartDelay
+        restartDelay = min(restartDelay * 2, 30)
+        restart = Task {
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, isBlocked, !userStopped else { return }
+            enqueue {
+                guard self.isBlocked, !self.userStopped, let m = try? await self.loadManager(),
+                      [.disconnected, .invalid].contains(m.connection.status) else { return }
+                try? m.connection.startVPNTunnel()
+            }
         }
     }
 
@@ -267,6 +317,35 @@ final class TunnelVpnEngine: VpnEngine {
         return m
     }
 
+    /// Runs configuration changes one at a time, in the order asked. Without this a stop asked for
+    /// just before a connect (a failed server, then the next one) could be saved after it and
+    /// switch the new attempt off.
+    private func enqueue(_ work: @escaping @MainActor () async -> Void) {
+        let previous = configWork
+        configWork = Task { @MainActor in
+            await previous?.value
+            await work()
+        }
+    }
+
+    /// Loads the configuration fresh, applies `change` and saves it if `change` returns true.
+    /// Connect, disconnect and the settings can each save while another save is under way; iOS then
+    /// refuses the later one as stale ("configuration is stale"), so that one reloads and tries again.
+    private func update(_ change: @escaping (NETunnelProviderManager) -> Bool) async throws -> NETunnelProviderManager {
+        for attempt in 0..<3 {
+            let m = try await loadManager()
+            guard change(m) else { return m }
+            do {
+                try await m.saveToPreferences()
+                return m
+            } catch let error as NSError where error.domain == NEVPNErrorDomain
+                && error.code == NEVPNError.configurationStale.rawValue && attempt < 2 {
+                continue
+            }
+        }
+        return try await loadManager()
+    }
+
     /// Hands the rules to iOS, which follows them even while the app is closed.
     private func applyOnDemand(to m: NETunnelProviderManager) {
         let plan = autoRules.onDemandPlan(killSwitch: killSwitch && !dnsMode)
@@ -295,21 +374,23 @@ final class TunnelVpnEngine: VpnEngine {
     }
 
     private func save(_ proto: NETunnelProviderProtocol) {
-        Task {
+        enqueue {
             do {
-                let m = try await loadManager()
-                m.protocolConfiguration = proto
-                m.localizedDescription = "Openlane"
-                m.isEnabled = true
-                applyOnDemand(to: m)
-                try await m.saveToPreferences()
+                let m = try await self.update { m in
+                    m.protocolConfiguration = proto
+                    m.localizedDescription = "Openlane"
+                    m.isEnabled = true
+                    self.applyOnDemand(to: m)
+                    return true
+                }
                 // Reload after saving, or the first start fails.
                 try await m.loadFromPreferences()
-                startOrRestart(m)
+                self.startOrRestart(m)
             } catch let error as NSError {
-                timeout?.cancel()
+                self.timeout?.cancel()
+                self.stopTunnel()
                 let denied = error.domain == NEVPNErrorDomain && error.code == NEVPNError.configurationReadWriteFailed.rawValue
-                emit(.failed(denied
+                self.emit(.failed(denied
                     ? "Openlane needs permission to add a VPN configuration."
                     : "Couldn't save the VPN settings: \(error.localizedDescription)"))
             }
@@ -325,6 +406,7 @@ final class TunnelVpnEngine: VpnEngine {
             } catch {
                 if [.disconnected, .invalid].contains(m.connection.status) {
                     timeout?.cancel()
+                    stopTunnel()
                     emit(.failed("Couldn't start the VPN: \(error.localizedDescription)"))
                 }
             }
@@ -341,14 +423,14 @@ final class TunnelVpnEngine: VpnEngine {
 
     private func stopTunnel() {
         pendingStart = nil
-        Task {
-            guard let m = try? await loadManager() else { return }
-            if m.isOnDemandEnabled {
-                // Otherwise iOS would bring the tunnel straight back.
+        enqueue {
+            // Otherwise iOS would bring the tunnel straight back.
+            let m = try? await self.update { m in
+                guard m.isOnDemandEnabled else { return false }
                 m.isOnDemandEnabled = false
-                try? await m.saveToPreferences()
+                return true
             }
-            m.connection.stopVPNTunnel()
+            (m ?? self.manager)?.connection.stopVPNTunnel()
         }
     }
 

@@ -7,6 +7,7 @@
 #
 # While the tests run, this script answers two markers the tests print:
 #   OPENLANE_FAIL_NEXT_NOW   copies debug-fail-next into the app, so the next server "fails"
+#   OPENLANE_DEAD_NEXT_NOW   copies debug-dead-next into the app, so the next server "passes no traffic"
 #   OPENLANE_KILL_TUNNEL_NOW kills the Packet Tunnel process, to test the kill switch
 set -uo pipefail
 cd "$(dirname "$0")"
@@ -20,6 +21,11 @@ if [ -z "$DEVICE" ]; then
   echo "No iPhone found. Plug it in, unlock it and trust this Mac, or set DEVICE." >&2
   exit 1
 fi
+
+# A test that failed while connected can leave the kill switch holding all traffic, and an
+# offline iPhone won't launch the test runner. Debug builds turn the VPN off with this argument.
+xcrun devicectl device process launch --device "$DEVICE" --terminate-existing com.eynoratech.openlanevpn -- -openlane-stop-vpn >/dev/null 2>&1 \
+  && sleep 3 && echo "[mac] turned the VPN off before the run"
 
 only=()
 for t in "$@"; do only+=("-only-testing:OpenlaneUITests/OpenlaneUITests/$t"); done
@@ -37,11 +43,11 @@ xcodebuild test -project iosApp.xcodeproj -scheme iosApp \
   ${only[@]+"${only[@]}"} > "$log" 2>&1 &
 xcb=$!
 
-fail_next() {
-  local f; f=$(mktemp -d)/debug-fail-next; : > "$f"
+copy_flag() { # $1: the file name to put in the app's Documents
+  local f; f=$(mktemp -d)/$1; : > "$f"
   xcrun devicectl device copy to --device "$DEVICE" --domain-type appDataContainer \
-    --domain-identifier "$APP_ID" --source "$f" --destination Documents/debug-fail-next >/dev/null 2>&1 \
-    && echo "[mac] copied debug-fail-next into the app" || echo "[mac] couldn't copy debug-fail-next"
+    --domain-identifier "$APP_ID" --source "$f" --destination "Documents/$1" >/dev/null 2>&1 \
+    && echo "[mac] copied $1 into the app" || echo "[mac] couldn't copy $1"
 }
 
 tunnel_pid() {
@@ -81,7 +87,8 @@ while :; do
   if [ "$total" -gt "$seen" ]; then
     sed -n "$((seen + 1)),${total}p" "$log" | while IFS= read -r line; do
       case "$line" in
-        *OPENLANE_FAIL_NEXT_NOW*) fail_next ;;
+        *OPENLANE_FAIL_NEXT_NOW*) copy_flag debug-fail-next ;;
+        *OPENLANE_DEAD_NEXT_NOW*) copy_flag debug-dead-next ;;
         *OPENLANE_KILL_TUNNEL_NOW*) sleep 2; kill_tunnel ;;
       esac
       if [[ "$line" =~ Test\ Case\ .*(passed|failed|skipped)|error:|Openlane\ UI\ test|\*\*\  ]]; then echo "$line"; fi

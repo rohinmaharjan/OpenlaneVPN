@@ -52,6 +52,7 @@ class FallbackTest {
         }
         override fun connectDnsOnly(dns: DnsChoice) {}
         override fun disconnect() { state.value = VpnState.Disconnected }
+        override var serverAfterDrop: ((dropped: Server) -> Server?)? = null
         fun fail() { state.value = VpnState.Failed("refused") }
         fun succeed() {
             val s = (state.value as VpnState.Connecting).server
@@ -278,5 +279,38 @@ class FallbackTest {
         model.reviewRequested()
         model.toggleConnection(); model.toggleConnection(); engine.succeed()
         assertEquals(false, model.askForReview) // never twice
+    }
+
+    @Test
+    fun afterADropAnAutoPickMovesToTheNextFastest() = runTest(UnconfinedTestDispatcher()) {
+        val (model, engine) = setup(backgroundScope)
+        model.toggleConnection()
+        engine.succeed() // a
+        val a = model.servers.first { it.id == "a" }
+        assertEquals("b", engine.serverAfterDrop?.invoke(a)?.id)
+        assertEquals("b", model.selected?.id) // a is skipped for the rest of the session
+        val b = model.servers.first { it.id == "b" }
+        assertEquals("c", engine.serverAfterDrop?.invoke(b)?.id)
+    }
+
+    @Test
+    fun afterADropAServerPickedByHandIsKept() = runTest(UnconfinedTestDispatcher()) {
+        val (model, engine) = setup(backgroundScope)
+        val c = model.servers.first { it.id == "c" }
+        model.select(c)
+        model.toggleConnection()
+        engine.succeed()
+        assertEquals(null, engine.serverAfterDrop?.invoke(c))
+        assertEquals("c", model.selected?.id)
+    }
+
+    @Test
+    fun afterADropEveryServerFailingStillGivesOne() = runTest(UnconfinedTestDispatcher()) {
+        val (model, engine) = setup(backgroundScope)
+        val all = model.servers
+        var last: Server? = null
+        for (s in all) last = engine.serverAfterDrop?.invoke(s)
+        // Every server has dropped once: the list starts over rather than giving up.
+        assertTrue(last != null)
     }
 }

@@ -50,6 +50,13 @@ interface VpnEngine {
     fun setBlockedDomains(domains: Set<String>) {}
     /** Whether the next Full VPN connection leaves printers, casting and other local devices reachable. */
     fun setAllowLocalNetwork(allow: Boolean) {}
+    /**
+     * After a drop with the kill switch on, the engine first retries the same server; when that doesn't
+     * answer, it asks this for the next one to try. Null (or a null answer) keeps the same server.
+     */
+    var serverAfterDrop: ((dropped: Server) -> Server?)?
+        get() = null
+        set(_) {}
     /** Opens the system's VPN settings (Always-on and Block connections without VPN). Null when there are none. */
     val openSystemVpnSettings: (() -> Unit)? get() = null
 }

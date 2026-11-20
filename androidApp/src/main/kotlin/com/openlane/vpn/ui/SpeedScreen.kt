@@ -52,7 +52,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.openlane.vpn.AppModel
 import com.openlane.vpn.SpeedResult
@@ -219,19 +225,32 @@ private fun Gauge(s: SpeedState) {
 private fun Metric(modifier: Modifier, label: String, value: String, unit: String, icon: ImageVector, active: Boolean, sub: String? = null) {
     val content: @Composable () -> Unit = {
         Column(Modifier.padding(12.dp)) {
+            // The three tiles share a narrow row (about 100 dp each on a 360 dp phone), so the label and
+            // value shrink to fit instead of being cut off ("Downloa").
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Icon(icon, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                FittedText(label, MaterialTheme.typography.labelMedium, minSize = 9.sp)
             }
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(value, style = MaterialTheme.typography.titleLarge)
-                Text(unit, Modifier.padding(bottom = 3.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FittedText(value, MaterialTheme.typography.titleLarge, minSize = 14.sp, modifier = Modifier.weight(1f, fill = false))
+                Text(unit, Modifier.padding(bottom = 3.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
             }
             Text(sub ?: " ", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     if (active) ElevatedCard(modifier) { content() } else OutlinedCard(modifier) { content() }
+}
+
+/** One line of text that steps its size down (to [minSize]) until it fits. */
+@Composable
+private fun FittedText(text: String, style: TextStyle, minSize: TextUnit, modifier: Modifier = Modifier) {
+    BasicText(
+        text, modifier,
+        style = style.copy(color = LocalContentColor.current),
+        maxLines = 1, softWrap = false,
+        autoSize = TextAutoSize.StepBased(minFontSize = minSize, maxFontSize = style.fontSize),
+    )
 }
 
 @Composable

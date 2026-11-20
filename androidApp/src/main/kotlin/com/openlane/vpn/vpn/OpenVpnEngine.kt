@@ -41,6 +41,11 @@ import kotlin.time.TimeSource
  *
  * [askPermission] shows Android's "Connection request" dialog and reports whether the user allowed it.
  */
+/** How long a connect waits for the server. OpenVPN itself would keep retrying a dead server forever. */
+private const val CONNECT_LIMIT_MS = 30_000L
+/** The first retry after a drop goes to the same server, and gives up sooner. */
+private const val QUICK_RETRY_LIMIT_MS = 10_000L
+
 class OpenVpnEngine(
     private val context: Context,
     private val scope: CoroutineScope,
@@ -78,6 +83,9 @@ class OpenVpnEngine(
         if (debugLog) android.util.Log.d("OpenlaneEngine", "$what state=${_state.value::class.simpleName} userStopped=$userStopped starting=$starting blocking=$blocking block=$blockIsUp watch=$watchIsUp")
     }
     private var lastProtocol: VpnProtocol = VpnProtocol.Auto
+    override var serverAfterDrop: ((dropped: Server) -> Server?)? = null
+    /** How long the next connect waits for the server before giving up; set for one attempt by [onDrop]. */
+    private var nextAttemptLimitMs: Long? = null
 
     override fun setKillSwitch(on: Boolean) {
         killSwitch = on
@@ -228,6 +236,8 @@ class OpenVpnEngine(
     override fun connect(server: Server, protocol: VpnProtocol, dns: DnsChoice) {
         if (inDnsOnly) { stopDns(); inDnsOnly = false }
         timeout?.cancel()
+        val limitMs = nextAttemptLimitMs ?: CONNECT_LIMIT_MS
+        nextAttemptLimitMs = null
         val config = server.openVpnConfig
         if (config.isNullOrBlank()) {
             _state.value = VpnState.Failed("This server has no OpenVPN settings. Pick another one.")
@@ -239,14 +249,14 @@ class OpenVpnEngine(
         trace("connect")
         _state.value = VpnState.Connecting(server, "Asking for permission")
         val prepare = VpnService.prepare(context)
-        if (prepare == null) start(server, config, protocol, dns)
+        if (prepare == null) start(server, config, protocol, dns, limitMs)
         else askPermission(prepare) { ok ->
-            if (ok) start(server, config, protocol, dns)
+            if (ok) start(server, config, protocol, dns, limitMs)
             else { starting = false; _state.value = VpnState.Failed("Openlane needs permission to set up a VPN.") }
         }
     }
 
-    private fun start(server: Server, config: String, protocol: VpnProtocol, dns: DnsChoice) {
+    private fun start(server: Server, config: String, protocol: VpnProtocol, dns: DnsChoice, limitMs: Long) {
         scope.launch {
             if (userStopped) {
                 // Turned off again before the tunnel started. Never leave the screen on Connecting.
@@ -290,7 +300,7 @@ class OpenVpnEngine(
             // OpenVPN keeps retrying a dead server forever; give up after a while instead.
             timeout?.cancel()
             timeout = scope.launch {
-                delay(30_000)
+                delay(limitMs)
                 if (_state.value is VpnState.Connecting) {
                     if (blocking || blockIsUp) {
                         blocking = true
@@ -444,9 +454,22 @@ class OpenVpnEngine(
         retryJob?.cancel()
         retryJob = scope.launch {
             delay(2000)
+            // A server that just dropped often comes back at once, so try it first, briefly. Some
+            // VPN Gate servers don't answer for a minute or two after an abrupt drop; then move on
+            // to the server the app picks (the next fastest when it was picked automatically).
+            var tries = 0
             while (blocking) {
-                if (_state.value is VpnState.Blocked) connect(server, lastProtocol, currentDns)
-                delay(40_000) // the connect timeout (30 s) puts us back in Blocked if it fails
+                if (_state.value is VpnState.Blocked) {
+                    val dropped = current ?: server
+                    val target = if (tries == 0) dropped else serverAfterDrop?.invoke(dropped) ?: dropped
+                    val limit = if (tries == 0) QUICK_RETRY_LIMIT_MS else CONNECT_LIMIT_MS
+                    tries++
+                    nextAttemptLimitMs = limit
+                    connect(target, lastProtocol, currentDns)
+                    delay(limit + 2_000) // the connect limit puts us back in Blocked if it fails
+                } else {
+                    delay(1_000)
+                }
             }
         }
     }

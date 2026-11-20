@@ -436,7 +436,19 @@ class AppModel(
             if (p.size != 4) null else SpeedResult(p[0], p[1].toIntOrNull() ?: 0, p[2].toDoubleOrNull() ?: 0.0, p[3].toDoubleOrNull() ?: 0.0)
         }.orEmpty()
 
+    /**
+     * The server to try when the one in use dropped and didn't come back on a quick retry. An automatic
+     * pick moves on to the next fastest (the dropped one is skipped for the session); a server the user
+     * picked is kept, as with a failed connect.
+     */
+    fun serverAfterDrop(dropped: Server): Server? {
+        if (mode != ConnectMode.Vpn || !isAutoPick) return null
+        failing[dropped.id] = true
+        return ranked().firstOrNull { it.id != dropped.id }
+    }
+
     init {
+        engine.serverAfterDrop = ::serverAfterDrop
         scope.launch {
             engine.state.collect { s ->
                 if (s is VpnState.Connected && !wasConnected) countConnect()

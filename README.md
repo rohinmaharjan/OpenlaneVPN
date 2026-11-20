@@ -137,15 +137,29 @@ open iosApp/iosApp.xcodeproj                    # iOS: run the iosApp scheme
 
 ### iOS UI tests on an iPhone
 
-`iosApp/OpenlaneUITests` taps through the app on a real iPhone: onboarding, every tab, the Settings pages and toggles, custom DNS checks, saving and deleting a profile, Locations search and favourites, and two real VPN checks:
-- **Full VPN:** connects, checks that the public address changed (Cloudflare's trace page, read by the test runner, whose traffic follows the VPN like any app's), then disconnects and checks the internet is back to normal.
-- **DNS only:** blocks `example.com`, connects, checks the address is unchanged and `example.com` no longer loads, then removes the block.
+`iosApp/OpenlaneUITests` taps through the app on a real iPhone. The test runner checks the network itself: its traffic and DNS follow the VPN like any app's, and it reads Cloudflare's trace page to see which address and country traffic leaves from.
+- **Screens:** onboarding, every tab, the Settings pages and toggles, custom DNS checks, saving, applying and deleting profiles, Locations search and favourites.
+- **Full VPN:** connects, checks the public address changed, disconnects and checks it's back.
+- **Chosen country:** picks a server by hand in another country than the fastest one and checks traffic leaves from that country.
+- **Protocols:** connects with OpenVPN (TCP) and then OpenVPN (UDP).
+- **DNS only:** blocks `example.com` and checks it no longer loads while the address stays the same. With "Malware, ads and trackers" protection, checks `doubleclick.net` resolves to 0.0.0.0 and doesn't load in an app, and that ordinary sites still resolve.
+- **Auto-connect:** turns it on, relaunches the app and waits for Protected.
+- **Server fallback:** the Mac copies `debug-fail-next` into the app, so the fastest server fails, and the test waits for the next one to connect.
+- **Kill switch:** the Mac kills the Packet Tunnel process while connected. The test sends requests back to back and fails on any that leaves over the phone's own address, then checks the VPN works again.
 - **Speed test:** only with `OPENLANE_SPEED=1`, because it uses 100–200 MB.
 
 ```bash
 iosApp/run-ui-tests.sh                                   # all of them, on the first connected iPhone
-iosApp/run-ui-tests.sh testFullVpnConnectsAndChangesIp   # one test
+iosApp/run-ui-tests.sh testFullVpnConnectsAndChangesIp   # one test (or several)
 OPENLANE_SPEED=1 iosApp/run-ui-tests.sh                  # include the speed test
 ```
 
-The iPhone needs to be plugged in (or paired over Wi-Fi), unlocked, trusting this Mac, with Developer Mode on (Settings → Privacy & Security). Set Auto-Lock to Never while the tests run. If the phone has no Openlane VPN configuration yet, the first connect shows iOS's "Add VPN Configurations" prompt: the test taps Allow, but iOS then asks for the passcode, which you enter. In the simulator the VPN tests skip, because it can't run VPNs. Tested on the iPhone 13: all 8 pass in about 4½ minutes (the speed test was skipped). The kill switch can't be tested this way, because a UI test can't kill the tunnel process.
+The script answers the fallback and kill switch markers the tests print, using `devicectl`, so run those two through it (on their own in Xcode they skip). It saves the full log and an `.xcresult` in `iosApp/build/ui-tests/`.
+
+The iPhone needs to be plugged in (or paired over Wi-Fi), unlocked, trusting this Mac, with Developer Mode on (Settings → Privacy & Security). Set Auto-Lock to Never while the tests run. If the phone has no Openlane VPN configuration yet, the first connect shows iOS's "Add VPN Configurations" prompt: the test taps Allow, but iOS then asks for the passcode, which you enter. In the simulator the VPN tests skip.
+
+Results on the iPhone 13 (Wi-Fi in Nepal):
+- Full VPN, TCP, UDP and fallback connected through Japan; a hand-picked Chile server left from Chile. Fallback connected 18 s after the forced failure.
+- Kill switch: no request leaked. In one run, requests were held back from about 1 s after the kill until iOS restarted the tunnel 31 s later; in another, iOS restarted it so fast that no request failed. iOS starts a new tunnel process on demand, not right away.
+- **DNS only doesn't cover lookups made through Apple's networking APIs** (`testDnsOnlyBlocksChosenDomainAndKeepsIp` and `testAdBlockingProtectionInDnsOnly` fail on this). A plain `getaddrinfo` lookup goes through the tunnel and is blocked (`doubleclick.net` → 0.0.0.0 with AdGuard), but URLSession then still loads `doubleclick.net` and a blocked `example.com` from their real addresses. Most apps, Safari included, use those APIs. The likely cause: the DNS only tunnel routes only its own DNS address, and iOS resolves a connection's name with the DNS of the network the connection uses (Wi-Fi). The usual iOS way to change DNS for every app is `NEDNSSettingsManager` with DNS-over-HTTPS. Full VPN is not affected: there every connection uses the tunnel.
+- Once, all three servers the app tried over TCP didn't answer ("Couldn't connect"); the same test passed when run again. VPN Gate servers come and go.

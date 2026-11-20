@@ -165,6 +165,7 @@ final class OpenlaneUITests: XCTestCase {
     }
 
     func testDnsOnlyBlocksChosenDomainAndKeepsIp() async throws {
+        continueAfterFailure = true // so the settings are put back even when a check fails
         try requireDevice()
         openTab("Connect")
         try await ensureDisconnected()
@@ -183,6 +184,8 @@ final class OpenlaneUITests: XCTestCase {
 
         let withDns = try await trace()
         XCTAssertEqual(withDns.ip, home.ip, "DNS only shouldn't change the public address")
+        print("Openlane UI test: DNS only with \(domain) blocked, it resolves to \(resolve(domain) ?? "nothing"), IPv6 \(resolve(domain, family: AF_INET6) ?? "nothing")")
+        await describeLoad("https://\(domain)/")
         let blocked = await reachable("https://\(domain)/")
         XCTAssertFalse(blocked, "\(domain) still loads, but it's on the blocked list")
 
@@ -200,7 +203,265 @@ final class OpenlaneUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 5))
         let again = app.buttons.matching(NSPredicate(format: "label == 'Test again'")).firstMatch
         XCTAssertTrue(again.waitForExistence(timeout: 90), "The speed test didn't finish")
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label IN {'Great', 'Good', 'Okay', 'Slow'}")).firstMatch.exists)
+        let verdict = app.staticTexts.matching(NSPredicate(
+            format: "label IN {'Great connection', 'Good connection', 'Okay for browsing', 'Slow connection'}")).firstMatch
+        scrollTo(verdict)
+        XCTAssertTrue(verdict.exists, "No verdict after the test")
+        let metrics = app.staticTexts.allElementsBoundByIndex.map(\.label).filter { $0.contains("ms") || $0.contains("Mbps") }
+        print("Openlane UI test: speed verdict \"\(verdict.label)\", \(metrics.prefix(6).joined(separator: " | "))")
+    }
+
+    // MARK: More VPN checks (device only)
+
+    func testChosenCountryIsWhereTrafficLeaves() async throws {
+        try requireDevice()
+        openTab("Connect")
+        try await ensureDisconnected()
+        app.buttons["Full VPN"].tap()
+        let home = try await trace()
+        defer { pickFastestServer() }
+
+        openTab("Locations")
+        let fastest = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Fastest server'")).firstMatch
+        XCTAssertTrue(fastest.waitForExistence(timeout: 60), "The server list didn't load")
+        let fastestCode = countryCode(in: fastest.label)
+        // Countries other than the fastest one's, so this really picks something by hand.
+        var countries: [(code: String, name: String)] = []
+        for header in app.staticTexts.allElementsBoundByIndex {
+            guard let code = countryCode(in: header.label), code != fastestCode,
+                  !countries.contains(where: { $0.code == code }) else { continue }
+            let name = header.label.unicodeScalars.filter { $0.value < 0x1F1E6 }.map(String.init).joined()
+                .trimmingCharacters(in: .whitespaces)
+            if !name.isEmpty { countries.append((code, name)) }
+        }
+        XCTAssertFalse(countries.isEmpty, "Only one country is listed")
+
+        var tried: [String] = []
+        for country in countries.prefix(3) {
+            openTab("Locations")
+            let search = app.searchFields.firstMatch
+            if !search.exists { app.swipeDown() }
+            search.tap()
+            search.typeText(country.name)
+            // A server the phone could time (has a latency) is one that answers.
+            let rows = app.buttons.matching(NSPredicate(format: "label CONTAINS ' users · ' AND label ENDSWITH ' ms'"))
+            guard rows.firstMatch.waitForExistence(timeout: 5) else { closeSearch(); continue }
+            rows.firstMatch.tap() // choosing a server switches to the Connect tab
+            tried.append(country.code)
+
+            app.buttons["connect.power"].tap()
+            allowVpnConfigurationIfAsked()
+            guard waitForStatusQuietly("Protected", timeout: 60) else {
+                try await ensureDisconnected()
+                continue
+            }
+            dismissReviewIfShown()
+            let tunnelled = try await trace()
+            print("Openlane UI test: picked \(country.code), traffic leaves from \(tunnelled.loc)")
+            XCTAssertNotEqual(tunnelled.ip, home.ip)
+            XCTAssertEqual(tunnelled.loc, country.code, "Picked \(country.name) but traffic leaves from \(tunnelled.loc)")
+            app.buttons["connect.power"].tap()
+            try waitForStatus("Not protected", timeout: 30)
+            return
+        }
+        XCTFail("No hand-picked server connected (tried \(tried.joined(separator: ", ")))")
+    }
+
+    func testTcpAndUdpProtocolsConnect() async throws {
+        try requireDevice()
+        openTab("Connect")
+        try await ensureDisconnected()
+        app.buttons["Full VPN"].tap()
+        let home = try await trace()
+        defer { setProtocol("Automatic") }
+
+        for proto in ["OpenVPN (TCP)", "OpenVPN (UDP)"] {
+            guard setProtocol(proto) else {
+                print("Openlane UI test: no servers offer \(proto) right now, skipped it")
+                continue
+            }
+            openTab("Connect")
+            app.buttons["connect.power"].tap()
+            allowVpnConfigurationIfAsked()
+            try waitForStatus("Protected", timeout: 150)
+            dismissReviewIfShown()
+            let tunnelled = try await trace()
+            print("Openlane UI test: \(proto) connected, traffic leaves from \(tunnelled.loc)")
+            XCTAssertNotEqual(tunnelled.ip, home.ip, "\(proto): traffic isn't going through the VPN")
+            app.buttons["connect.power"].tap()
+            try waitForStatus("Not protected", timeout: 30)
+        }
+    }
+
+    func testAdBlockingProtectionInDnsOnly() async throws {
+        continueAfterFailure = true // so the settings are put back even when a check fails
+        try requireDevice()
+        openTab("Connect")
+        try await ensureDisconnected()
+        let ad = "doubleclick.net"
+        print("Openlane UI test: before, \(ad) resolves to \(resolve(ad) ?? "nothing")")
+
+        setProtection("Malware, ads and trackers")
+        defer {
+            setProtection("Off")
+            openTab("Connect")
+            app.buttons["Full VPN"].tap()
+        }
+        openTab("Connect")
+        app.buttons["DNS only"].tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'AdGuard'")).firstMatch
+            .waitForExistence(timeout: 5), "The DNS card doesn't show AdGuard")
+        app.buttons["connect.power"].tap()
+        allowVpnConfigurationIfAsked()
+        try waitForStatus("Secure DNS on", timeout: 60)
+        dismissReviewIfShown()
+
+        let blocked = resolve(ad)
+        let normal = resolve("apple.com")
+        print("Openlane UI test: with protection, \(ad) -> \(blocked ?? "nothing"), apple.com -> \(normal ?? "nothing")")
+        XCTAssertTrue(blocked == nil || blocked == "0.0.0.0", "\(ad) still resolves to \(blocked ?? "")")
+        // What an app sees: URLSession (Network.framework) does its own lookup.
+        await describeLoad("https://\(ad)/")
+        let adLoads = await reachable("https://\(ad)/")
+        XCTAssertFalse(adLoads, "\(ad) still loads in an app (URLSession), so its lookup didn't use the protection DNS")
+        XCTAssertNotNil(normal, "Ordinary sites stopped resolving")
+        XCTAssertNotEqual(normal, "0.0.0.0")
+
+        app.buttons["connect.power"].tap()
+        try waitForStatus("Not protected", timeout: 30)
+    }
+
+    func testAutoConnectOnLaunch() async throws {
+        try requireDevice()
+        openTab("Connect")
+        try await ensureDisconnected()
+        app.buttons["Full VPN"].tap()
+        setSwitch("Auto-connect", on: true)
+        defer {
+            openTab("Settings")
+            setSwitch("Auto-connect", on: false)
+        }
+
+        app.terminate()
+        app.launch()
+        skipOnboardingIfShown()
+        openTab("Connect")
+        try waitForStatus("Protected", timeout: 150)
+        dismissReviewIfShown()
+        app.buttons["connect.power"].tap()
+        try waitForStatus("Not protected", timeout: 30)
+    }
+
+    func testProfileRestoresModeAndProtection() {
+        openTab("Connect")
+        app.buttons["DNS only"].tap()
+        setProtection("Malware")
+        let name = "UITest DNS \(Int.random(in: 100...999))"
+        openSettingsPage("Profiles", title: "Profiles")
+        let field = app.textFields["Name, e.g. Travel"]
+        field.tap()
+        field.typeText(name)
+        app.buttons["Save"].tap()
+        goBack()
+
+        // Change both, then let the profile put them back.
+        setProtection("Off")
+        openTab("Connect")
+        app.buttons["Full VPN"].tap()
+        openTab("Settings")
+        openSettingsPage("Profiles", title: "Profiles")
+        let saved = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        XCTAssertTrue(saved.waitForExistence(timeout: 3))
+        saved.tap()
+        goBack()
+        let protectionRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Block threats and ads'")).firstMatch
+        scrollTo(protectionRow)
+        XCTAssertTrue(protectionRow.label.contains("Malware"), "Protection wasn't restored: \(protectionRow.label)")
+        openTab("Connect")
+        XCTAssertTrue(app.buttons["DNS only"].isSelected, "The profile didn't switch back to DNS only")
+
+        // Clean up.
+        openTab("Settings")
+        openSettingsPage("Profiles", title: "Profiles")
+        saved.swipeLeft()
+        app.buttons["Delete"].tap()
+        goBack()
+        setProtection("Off")
+        openTab("Connect")
+        app.buttons["Full VPN"].tap()
+    }
+
+    // MARK: Checks that need the Mac's help (run-ui-tests.sh watches for the markers)
+
+    /// The Mac drops `debug-fail-next` into the app, so the fastest server "fails" and the app moves on.
+    func testServerFallbackAfterFailure() async throws {
+        try requireDevice()
+        try requireMacHelper()
+        openTab("Connect")
+        try await ensureDisconnected()
+        app.buttons["Full VPN"].tap()
+        pickFastestServer()
+        let home = try await trace()
+
+        print("OPENLANE_FAIL_NEXT_NOW")
+        try await Task.sleep(for: .seconds(12)) // time for the Mac to copy the file in
+        openTab("Connect")
+        let start = Date()
+        app.buttons["connect.power"].tap()
+        allowVpnConfigurationIfAsked()
+        try waitForStatus("Protected", timeout: 150)
+        dismissReviewIfShown()
+        let tunnelled = try await trace()
+        print("Openlane UI test: fallback connected after \(Int(Date().timeIntervalSince(start))) s, traffic leaves from \(tunnelled.loc)")
+        XCTAssertNotEqual(tunnelled.ip, home.ip)
+        app.buttons["connect.power"].tap()
+        try waitForStatus("Not protected", timeout: 30)
+    }
+
+    /// The Mac kills the tunnel process while connected. With the kill switch on, nothing may leave
+    /// outside the VPN, and iOS should bring the tunnel back when traffic needs it.
+    func testKillSwitchHoldsTrafficWhenTunnelDies() async throws {
+        try requireDevice()
+        try requireMacHelper()
+        openTab("Connect")
+        try await ensureDisconnected()
+        app.buttons["Full VPN"].tap()
+        setSwitch("Kill switch", on: true)
+        openTab("Connect")
+        let home = try await trace()
+
+        app.buttons["connect.power"].tap()
+        allowVpnConfigurationIfAsked()
+        try waitForStatus("Protected", timeout: 150)
+        dismissReviewIfShown()
+        let vpn = try await trace()
+        XCTAssertNotEqual(vpn.ip, home.ip)
+
+        // Poll back to back, so even a short gap shows. A request that gets out over the phone's own
+        // address is a leak; one that fails is the kill switch holding traffic back.
+        print("OPENLANE_KILL_TUNNEL_NOW")
+        var timeline: [String] = []
+        var leaks = 0, blocked = 0, throughVpn = 0
+        let start = Date()
+        while Date().timeIntervalSince(start) < 40 {
+            let sent = Date().timeIntervalSince(start)
+            let t = await traceOnce(timeout: 3)
+            let at = String(format: "%.1fs", sent)
+            switch t {
+            case nil: timeline.append("\(at) blocked"); blocked += 1
+            case let t? where t.ip == home.ip: timeline.append("\(at) LEAK"); leaks += 1
+            case let t?: timeline.append("\(at) vpn(\(t.loc))"); throughVpn += 1
+            }
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        print("Openlane UI test: kill switch, \(throughVpn) through the VPN, \(blocked) held back, \(leaks) leaked: \(timeline.joined(separator: ", "))")
+        XCTAssertEqual(leaks, 0, "Traffic left outside the VPN while the tunnel was down")
+        XCTAssertTrue(timeline.suffix(3).allSatisfy { $0.contains("vpn") }, "The VPN wasn't working again at the end")
+        XCTAssertTrue(app.staticTexts["connect.status"].label == "Protected", "The app says \(app.staticTexts["connect.status"].label)")
+
+        try await ensureDisconnected()
+        let after = try await trace()
+        XCTAssertEqual(after.ip, home.ip, "The internet didn't go back to normal after disconnecting")
     }
 
     // MARK: Helpers
@@ -245,7 +506,83 @@ final class OpenlaneUITests: XCTestCase {
         XCTAssertTrue(element.exists, "Couldn't find \(element)", file: file, line: line)
     }
 
-    private func status() -> String { app.staticTexts["connect.status"].label }
+    private func waitForStatusQuietly(_ text: String, timeout: TimeInterval) -> Bool {
+        let done = expectation(for: NSPredicate(format: "label == %@", text), evaluatedWith: app.staticTexts["connect.status"])
+        return XCTWaiter.wait(for: [done], timeout: timeout) == .completed
+    }
+
+    private func requireMacHelper() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["OPENLANE_MAC_HELPER"] == "1",
+                          "Needs run-ui-tests.sh on the Mac, which answers the test's markers")
+    }
+
+    /// "🇯🇵 Japan" -> "JP"
+    private func countryCode(in text: String) -> String? {
+        let letters = text.unicodeScalars.filter { (0x1F1E6...0x1F1FF).contains($0.value) }
+            .compactMap { UnicodeScalar($0.value - 0x1F1E6 + 65).map(String.init) }
+        return letters.count >= 2 ? letters.prefix(2).joined() : nil
+    }
+
+    private func closeSearch() {
+        let close = app.buttons.matching(NSPredicate(format: "label IN {'Close', 'Cancel'}")).firstMatch
+        if close.exists { close.tap() }
+    }
+
+    private func pickFastestServer() {
+        openTab("Locations")
+        closeSearch()
+        let fastest = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Fastest server'")).firstMatch
+        if fastest.waitForExistence(timeout: 30) { fastest.tap() }
+        openTab("Connect")
+    }
+
+    /// Returns false when that protocol has no servers (its row is disabled).
+    @discardableResult
+    private func setProtocol(_ label: String) -> Bool {
+        openTab("Settings")
+        openSettingsPage("Protocol", title: "Protocol")
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+        guard row.waitForExistence(timeout: 3), row.isEnabled else { goBack(); return false }
+        row.tap() // picking one closes the page
+        return true
+    }
+
+    private func setProtection(_ label: String) {
+        openTab("Settings")
+        openSettingsPage("Block threats and ads", title: "Protection")
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label + ",")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 3), "No \(label) protection row")
+        row.tap()
+        goBack()
+    }
+
+    private func setSwitch(_ name: String, on: Bool) {
+        openTab("Settings")
+        let toggle = app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        scrollTo(toggle)
+        if (toggle.value as? String == "1") != on { flip(toggle) }
+        XCTAssertEqual(toggle.value as? String, on ? "1" : "0", "\(name) didn't turn \(on ? "on" : "off")")
+    }
+
+    /// The address a name resolves to, using the phone's DNS as any app would.
+    private func resolve(_ host: String, family: Int32 = AF_INET) -> String? {
+        var hints = addrinfo(ai_flags: 0, ai_family: family, ai_socktype: SOCK_STREAM, ai_protocol: 0,
+                             ai_addrlen: 0, ai_canonname: nil, ai_addr: nil, ai_next: nil)
+        var result: UnsafeMutablePointer<addrinfo>?
+        guard getaddrinfo(host, nil, &hints, &result) == 0, let first = result else { return nil }
+        defer { freeaddrinfo(result) }
+        if family == AF_INET6 {
+            var buffer6 = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
+            var a6 = first.pointee.ai_addr.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { $0.pointee.sin6_addr }
+            inet_ntop(AF_INET6, &a6, &buffer6, socklen_t(INET6_ADDRSTRLEN))
+            return String(cString: buffer6)
+        }
+        var buffer = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+        let addr = first.pointee.ai_addr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr }
+        var a = addr
+        inet_ntop(AF_INET, &a, &buffer, socklen_t(INET_ADDRSTRLEN))
+        return String(cString: buffer)
+    }
 
     private func waitForStatus(_ text: String, timeout: TimeInterval, file: StaticString = #filePath, line: UInt = #line) throws {
         let label = app.staticTexts["connect.status"]
@@ -339,6 +676,41 @@ final class OpenlaneUITests: XCTestCase {
             }
         }
         throw lastError ?? URLError(.unknown)
+    }
+
+    /// One try, or nil if it didn't get through.
+    private func traceOnce(timeout: TimeInterval) async -> Trace? {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = timeout
+        config.timeoutIntervalForResource = timeout
+        config.waitsForConnectivity = false
+        guard let (data, _) = try? await URLSession(configuration: config)
+            .data(from: URL(string: "https://www.cloudflare.com/cdn-cgi/trace")!) else { return nil }
+        let text = String(decoding: data, as: UTF8.self)
+        func field(_ k: String) -> String {
+            text.split(separator: "\n").first { $0.hasPrefix(k + "=") }.map { String($0.dropFirst(k.count + 1)) } ?? ""
+        }
+        return Trace(ip: field("ip"), loc: field("loc"))
+    }
+
+    /// Prints how a load went: status, the address it reached and whether a proxy or cached connection was used.
+    private func describeLoad(_ url: String) async {
+        final class Collector: NSObject, URLSessionTaskDelegate {
+            var notes: [String] = []
+            func urlSession(_ s: URLSession, task: URLSessionTask, didFinishCollecting m: URLSessionTaskMetrics) {
+                for t in m.transactionMetrics {
+                    notes.append("remote=\(t.remoteAddress ?? "?") reused=\(t.isReusedConnection) proxy=\(t.isProxyConnection) proto=\(t.networkProtocolName ?? "?") fetch=\(t.resourceFetchType.rawValue) domainLookup=\(t.domainLookupStartDate != nil)")
+                }
+            }
+        }
+        let c = Collector()
+        let session = URLSession(configuration: .ephemeral, delegate: c, delegateQueue: nil)
+        do {
+            let (_, r) = try await session.data(from: URL(string: url)!)
+            print("Openlane UI test: \(url) loaded, status \((r as? HTTPURLResponse)?.statusCode ?? 0), \(c.notes.joined(separator: "; "))")
+        } catch {
+            print("Openlane UI test: \(url) failed: \(error.localizedDescription), \(c.notes.joined(separator: "; "))")
+        }
     }
 
     private func reachable(_ url: String) async -> Bool {

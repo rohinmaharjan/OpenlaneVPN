@@ -118,6 +118,10 @@ Market research, server locations and the store listing are in [RESEARCH.md](RES
   - Server picked by hand (Japan #1), same-server retry forced to fail: the app stayed on Japan #1, the next retry connected, and traffic flowed again about 19 seconds after the kill, from the same address.
   - Turning the VPN off while it was blocked and retrying: the block came down at once, the internet worked over the phone's own address, and no retry started afterwards.
   - Bug found and fixed: when a fallback attempt ran out of time, OpenVPN's "not connected" could arrive before the app had marked itself blocked. The screen then showed "Not protected" while the block stayed up with no internet, and the retries stopped. The app now marks itself blocked before stopping the attempt, and a stopped attempt while blocking stays blocked, so the retries go on.
+- Kill switch on the Redmi 13 over mobile data (Ncell 4G, Wi-Fi off), with today's retry code:
+  - Same server back: traffic flowed again about 12 seconds after OpenVPN was killed (the retry connected just inside its 10-second limit).
+  - Same-server retry forced to fail: the first fallback didn't answer within 15 seconds and the second connected (Vietnam → Korea), about 33 seconds after the kill.
+  - As on Wi-Fi, one request leaked over the mobile address at the moment of the kill and one at the hand-back; nothing else got out while blocked.
 - Release build (R8) on the Redmi 13: it installs over the debug build and keeps the settings. Full VPN connected (Thailand, after the fastest server didn't answer), the speed test ran (29 Mbps down, 7.9 up), and DNS only answered through Quad9 with the phone's own address for other traffic. Release builds can't be entered with `run-as`, so the kill switch drop wasn't repeated on this phone's release build; the Xiaomi release run above covers it.
 - Not yet tested on a second Android phone.
 

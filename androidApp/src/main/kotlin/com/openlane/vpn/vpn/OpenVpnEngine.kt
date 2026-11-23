@@ -30,7 +30,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.StringReader
 import kotlin.time.TimeSource
@@ -45,6 +47,12 @@ import kotlin.time.TimeSource
 private const val CONNECT_LIMIT_MS = 30_000L
 /** The first retry after a drop goes to the same server, and gives up sooner. */
 private const val QUICK_RETRY_LIMIT_MS = 10_000L
+/**
+ * Later retries go to other servers while the internet is blocked, so each gets less time than a
+ * first connect: a VPN Gate server that works connected in 2 to 6 seconds in testing, and one that
+ * keeps failing its TLS handshake would otherwise hold the block for the full 30 seconds.
+ */
+private const val FALLBACK_LIMIT_MS = 15_000L
 
 class OpenVpnEngine(
     private val context: Context,
@@ -307,9 +315,11 @@ class OpenVpnEngine(
                         // Block first, then stop OpenVPN, so there's no gap.
                         blockTraffic()
                         delay(300)
+                        // Blocked before stopping: OpenVPN's "not connected" can arrive straight away and
+                        // must not find us still Connecting, or it would read as a stop by the user.
+                        _state.value = VpnState.Blocked(server)
                         userStopped = true
                         try { service?.stopVPN(false) } catch (_: Exception) {}
-                        _state.value = VpnState.Blocked(server)
                         return@launch
                     }
                     userStopped = true
@@ -462,11 +472,14 @@ class OpenVpnEngine(
                 if (_state.value is VpnState.Blocked) {
                     val dropped = current ?: server
                     val target = if (tries == 0) dropped else serverAfterDrop?.invoke(dropped) ?: dropped
-                    val limit = if (tries == 0) QUICK_RETRY_LIMIT_MS else CONNECT_LIMIT_MS
+                    val limit = if (tries == 0) QUICK_RETRY_LIMIT_MS else FALLBACK_LIMIT_MS
                     tries++
                     nextAttemptLimitMs = limit
                     connect(target, lastProtocol, currentDns)
-                    delay(limit + 2_000) // the connect limit puts us back in Blocked if it fails
+                    // Move on as soon as the attempt ends: a refused login (AUTH_FAILED) puts us back
+                    // in Blocked within seconds, and the connect limit does the same for a silent server.
+                    withTimeoutOrNull(limit + 2_000) { _state.first { it !is VpnState.Connecting } }
+                    delay(1_000)
                 } else {
                     delay(1_000)
                 }
@@ -536,7 +549,12 @@ class OpenVpnEngine(
                 is VpnState.Failed, is VpnState.Blocked -> return
                 is VpnState.Connected -> if (userStopped) VpnState.Disconnected else { onDrop(); return }
                 // While starting, the old "no process" state can still arrive; ignore it.
-                is VpnState.Connecting -> if (userStopped) VpnState.Disconnected else return
+                // With the kill switch holding traffic, an attempt that ends stays Blocked so the retries go on.
+                is VpnState.Connecting -> when {
+                    userStopped && blocking -> VpnState.Blocked((_state.value as VpnState.Connecting).server)
+                    userStopped -> VpnState.Disconnected
+                    else -> return
+                }
                 else -> VpnState.Disconnected
             }
             else -> return

@@ -414,6 +414,7 @@ class OpenVpnEngine(
     }
 
     override fun disconnect() {
+        trace("disconnect")
         if (inDnsOnly) {
             timeout?.cancel()
             if (dnsStatus == DnsVpnService.Status.Off && _state.value !is VpnState.Connecting) {

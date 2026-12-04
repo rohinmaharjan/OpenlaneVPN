@@ -4,15 +4,19 @@ Connect on café, airport and hotel Wi-Fi without worrying about who else is on 
 
 WHY OPENLANE VPN
 • One-tap VPN connect, with a clear status that shows when you're protected
-• VPN servers in multiple countries, with live ping so you can pick the fastest
-• Favourites and search to find a country quickly
+• VPN servers in many countries, with live ping so you can pick the fastest
+• Smart server choice: if a server connects but passes no traffic, Openlane moves to the next fastest one by itself
+• Kill switch: if the VPN drops, your apps' traffic is held back until it reconnects, instead of leaking onto your normal connection
+• Split tunneling: choose which apps use the VPN and which go direct
 • Built-in VPN speed test: check ping, download and upload, on or off the VPN
 • DNS changer: Cloudflare 1.1.1.1, Google 8.8.8.8, Quad9, AdGuard, OpenDNS or your own DNS server
 • DNS-only mode: private, faster lookups when you don't need a full VPN
-• Kill switch with Always-on VPN (Android): traffic stops if the VPN drops
-• Auto-connect: protected as soon as you open the app
+• Protection: block malware, ads and trackers, or adult sites, with filtering DNS
+• Auto-connect rules: connect on untrusted Wi-Fi and mobile data, stay off on your home Wi-Fi
+• Favourites, search and setting profiles
+• Quick Settings tile and home-screen widget
 • OpenVPN over UDP or TCP
-• Clean, native design with light and dark modes
+• Clean, native design with light and dark modes, for phones and tablets
 
 PUBLIC WI-FI SECURITY
 Hotspots in cafés, hotels and airports are shared with strangers. With Openlane VPN on, they see only encrypted traffic going to the VPN server.
@@ -21,7 +25,12 @@ HIDE YOUR IP ADDRESS
 Websites and apps see the VPN server's IP address instead of yours.
 
 NO ACCOUNT, NO ADS
-No sign-up, no email, no advertising and no analytics in the app.
+No sign-up, no email, no advertising and no analytics in the app. Your settings and speed test results stay on your phone.
 
-PRIVACY
-Openlane VPN currently connects through the volunteer-run VPN Gate network. Read exactly what the app connects to and why: https://rohinmaharjan.com.np/openlane/privacy.html
+ABOUT THE SERVERS
+Openlane VPN connects through VPN Gate, a public network of servers run by volunteers for an academic project of the University of Tsukuba, Japan. Openlane does not run these servers. The server you use can see your IP address and which sites your apps connect to, but not the content of secure (HTTPS) pages. Speeds vary from server to server; the live ping and the speed test help you find a good one.
+
+HOW OPENLANE VPN USES THE VPN
+Openlane VPN uses Android's VpnService to create the encrypted tunnel (Full VPN), to send only DNS lookups through the VPN (DNS-only mode), and to hold traffic back while the kill switch is on. It does not read, store or sell your browsing or the content of your traffic. The app explains this and asks for your agreement before it connects for the first time.
+
+Privacy policy: https://rohinmaharjan.com.np/openlane/privacy.html

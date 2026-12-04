@@ -77,7 +77,7 @@ Backups: **Calmway VPN**, **Quietroute VPN**.
 
 **Google Play**
 - Title (30): `Openlane VPN - Fast & Private`
-- Short description (80): `Fast, private VPN with DNS changer and speed test. One tap secures public Wi-Fi.`
+- Short description (80): `Fast, private VPN with kill switch, DNS changer and speed test for public Wi-Fi.`
 - Google Play has no keyword field: it reads the title, short description and long description, so the long description should naturally repeat "VPN", "proxy", "DNS changer", "speed test", "hide IP" and "kill switch".
 
 **Long description (both stores):** see `fastlane/metadata/en-US/description.txt` (the same text is in `fastlane/metadata/android/en-US/full_description.txt`). It repeats the terms Google Play ranks on: VPN, proxy, hide IP, DNS changer, speed test, kill switch, public Wi-Fi.

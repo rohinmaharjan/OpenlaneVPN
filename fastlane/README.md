@@ -15,8 +15,10 @@ fastlane or paste each file into App Store Connect / Play Console by hand.
 | Play title | `metadata/android/en-US/title.txt` | 30 |
 | Play short description | `metadata/android/en-US/short_description.txt` | 80 |
 | Play full description | `metadata/android/en-US/full_description.txt` | 4000 |
+| Play feature graphic | `metadata/android/en-US/images/featureGraphic.png` | 1024×500, no alpha |
+| Play phone screenshots | `metadata/android/en-US/images/phoneScreenshots/` | 2–8 |
 
-The two descriptions are the same text; change both together. Why these words
+The Play description now has Android-only points (kill switch, split tunneling, tile and widget, the VPN notice), so it no longer matches the App Store one word for word; keep the shared parts in step. Why these words
 were chosen is in `../RESEARCH.md`, section 6. Before release, check that every
 claim is still true (servers, "no ads", kill switch) and never add "no-logs",
 "unlimited" or "free" until they are.

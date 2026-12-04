@@ -9,6 +9,7 @@ import kotlinx.coroutines.launch
 import com.openlane.vpn.data.PrefsStore
 import com.openlane.vpn.data.VpnGateSource
 import com.openlane.vpn.vpn.OpenVpnEngine
+import com.openlane.vpn.vpn.tunnelPassesTraffic
 
 /**
  * Holds the app for as long as the activity's task lives, so rotating the screen or resizing a
@@ -21,7 +22,7 @@ class OpenlaneViewModel(app: Application) : AndroidViewModel(app) {
     private val engine = OpenVpnEngine(app, viewModelScope, permissions::ask)
 
     val model: AppModel = PrefsStore(app).let { store ->
-        AppModel(store, engine, VpnGateSource(store), viewModelScope)
+        AppModel(store, engine, VpnGateSource(store), viewModelScope, trafficCheck = { tunnelPassesTraffic(app) })
     }
 
     init {

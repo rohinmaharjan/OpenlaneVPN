@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -112,6 +113,9 @@ fun ConnectScreen(model: AppModel, openLocations: () -> Unit, openDns: () -> Uni
                 }
                 AnimatedVisibility(!dnsMode && model.vpnLooksSlow && phase == Phase.Off) {
                     SlowHint { model.updateMode(ConnectMode.DnsOnly) }
+                }
+                AnimatedVisibility(!dnsMode && model.connectedButNoTraffic && phase == Phase.On) {
+                    NoTrafficHint(model::useFastestInstead)
                 }
                 AnimatedVisibility(dnsMode && (state as? VpnState.Connected)?.lockdown == true) {
                     LockdownHint(model.engine.openSystemVpnSettings)
@@ -322,6 +326,19 @@ private fun LockdownHint(openSettings: (() -> Unit)?) {
             supportingContent = { Text("Android's \"Block connections without VPN\" is on. Turn it off, or use Full VPN.") },
             leadingContent = { Icon(Icons.Rounded.WifiOff, null, tint = MaterialTheme.colorScheme.error) },
             trailingContent = openSettings?.let { open -> { TextButton(onClick = open) { Text("Settings") } } },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        )
+    }
+}
+
+@Composable
+private fun NoTrafficHint(onUseFastest: () -> Unit) {
+    OutlinedCard(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        ListItem(
+            headlineContent = { Text("This server isn't passing traffic") },
+            supportingContent = { Text("It connected, but nothing gets through it.") },
+            leadingContent = { Icon(Icons.Rounded.WarningAmber, null, tint = LocalStatusColors.current.warning) },
+            trailingContent = { TextButton(onClick = onUseFastest) { Text("Use fastest") } },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         )
     }

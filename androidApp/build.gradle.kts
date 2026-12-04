@@ -40,6 +40,17 @@ android {
         logger.warn("keystore.properties not found: release builds will be unsigned and can't be uploaded to Play.")
         null
     }
+    packaging {
+        // OpenVPN runs as a separate program (libovpnexec.so), so native libraries must be unpacked on install.
+        jniLibs {
+            useLegacyPackaging = true
+            // Built by ics-openvpn but never loaded here: the OpenVPN 3 core and an OpenSSL benchmark.
+            excludes += listOf("**/libovpn3.so", "**/libosslspeedtest.so")
+        }
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
     buildTypes {
         getByName("release") {
             // R8 shrinks the Compose and icon libraries down to what the app uses.

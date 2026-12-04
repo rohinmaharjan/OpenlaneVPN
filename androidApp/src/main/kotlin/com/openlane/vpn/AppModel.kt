@@ -27,6 +27,7 @@ import com.openlane.vpn.speed.SpeedTest
 import com.openlane.vpn.vpn.VpnEngine
 import com.openlane.vpn.vpn.VpnState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
@@ -39,6 +40,8 @@ class AppModel(
     val engine: VpnEngine,
     private val source: ServerSource,
     private val scope: CoroutineScope,
+    /** Whether traffic gets out through the tunnel; asked after each Full VPN connect. */
+    private val trafficCheck: suspend () -> Boolean = { true },
 ) {
     val sourceName get() = source.name
 
@@ -144,6 +147,14 @@ class AppModel(
     private var fallbacks = ArrayDeque<Server>()
     private var attempting: Server? = null
 
+    private var checking: Job? = null
+    /** The server [checking] is about, while it runs. */
+    private var checkingId: String? = null
+    /** Dead servers swapped since the user last pressed connect (an automatic pick moves on at most this often). */
+    private var deadSwaps = 0
+    /** The hand-picked server connected but passes no traffic: the Connect screen offers the fastest one instead. */
+    var connectedButNoTraffic by mutableStateOf(false); private set
+
     /** Fastest first. UDP servers can't be timed, so they and other unmeasured ones follow in list order. */
     private fun ranked(): List<Server> {
         val (timed, untimed) = usableServers.partition { latencyOf(it) != null }
@@ -162,12 +173,7 @@ class AppModel(
         protocol = p
         store.put("protocol", p.name)
         // Move off the current server only if it doesn't offer the new protocol.
-        val live = when (val s = engine.state.value) {
-            is VpnState.Connected -> s.server
-            is VpnState.Connecting -> s.server
-            is VpnState.Blocked -> s.server
-            else -> null
-        }
+        val live = liveServer
         if (mode == ConnectMode.Vpn && live != null && !p.matches(live)) connectNow()
     }
 
@@ -331,8 +337,55 @@ class AppModel(
 
     private fun reconnectIfActive() { if (isActive()) connectNow() }
 
+    /** The server the tunnel is on or getting onto, if any. */
+    private val liveServer: Server?
+        get() = when (val s = engine.state.value) {
+            is VpnState.Connected -> s.server
+            is VpnState.Connecting -> s.server
+            is VpnState.Blocked -> s.server
+            else -> null
+        }
+
+    private fun stopTrafficCheck() {
+        checking?.cancel()
+        checking = null
+        checkingId = null
+        connectedButNoTraffic = false
+    }
+
+    /**
+     * Some VPN Gate servers accept the connection and then pass nothing, so "Protected" alone proves little.
+     * An automatic pick moves on to the next fastest server; a hand-picked one stays, with a hint.
+     */
+    private fun checkTraffic(server: Server) {
+        if (checkingId == server.id) return // already checking this one
+        stopTrafficCheck()
+        checkingId = server.id
+        checking = scope.launch {
+            val works = trafficCheck()
+            checkingId = null
+            // Still on this server (connected, or briefly reconnecting to it)?
+            if (works || liveServer?.id != server.id) return@launch
+            failing[server.id] = true
+            if (isAutoPick && deadSwaps < MAX_DEAD_SWAPS) {
+                deadSwaps++
+                connectNow()
+            } else {
+                connectedButNoTraffic = true
+            }
+        }
+    }
+
+    /** From the no-traffic hint: give up the hand-picked server for the fastest working one. */
+    fun useFastestInstead() {
+        deadSwaps = 0
+        select(null)
+        if (!isActive()) connectNow()
+    }
+
     private fun connectNow() {
         if (!vpnConsent) return
+        stopTrafficCheck()
         when (mode) {
             ConnectMode.Vpn -> {
                 val first = selected ?: return
@@ -353,6 +406,7 @@ class AppModel(
 
     /** Pick a server (null = fastest). Reconnects if already connected. */
     fun select(s: Server?) {
+        deadSwaps = 0
         selectedId = s?.id
         store.put("selected", s?.id)
         if (mode == ConnectMode.Vpn) reconnectIfActive()
@@ -368,6 +422,7 @@ class AppModel(
             engine.disconnect()
         } else {
             manualOff = false
+            deadSwaps = 0
             connectOrWait()
         }
     }
@@ -469,8 +524,13 @@ class AppModel(
                             engine.connect(next, protocol, dnsInUse)
                         }
                     }
-                    is VpnState.Connected, VpnState.Disconnected -> { fallbacks.clear(); attempting = null }
-                    else -> {}
+                    is VpnState.Connected -> {
+                        fallbacks.clear()
+                        attempting = null
+                        if (mode == ConnectMode.Vpn) s.server?.let(::checkTraffic)
+                    }
+                    VpnState.Disconnected -> { fallbacks.clear(); attempting = null; stopTrafficCheck() }
+                    else -> {} // a brief reconnect of the same server doesn't stop its check
                 }
             }
         }
@@ -485,6 +545,9 @@ class AppModel(
         refresh(thenAutoConnect = true)
     }
 }
+
+/** Dead servers an automatic pick swaps per connect before it settles and shows the hint. */
+const val MAX_DEAD_SWAPS = 3
 
 /** Successful connects before the app asks for a store rating (once). */
 const val REVIEW_AFTER_CONNECTS = 3

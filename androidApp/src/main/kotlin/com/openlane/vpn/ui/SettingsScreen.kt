@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayCircleOutline
+import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -63,6 +64,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -172,6 +174,8 @@ fun SettingsScreen(model: AppModel) {
             section("About")
             item {
                 NavItem(Icons.Rounded.PlayCircleOutline, "Show welcome screens", null) { model.replayOnboarding() }
+                val uri = LocalUriHandler.current
+                NavItem(Icons.Rounded.Policy, "Privacy policy", null) { uri.openUri(PRIVACY_POLICY_URL) }
                 ListItem(
                     headlineContent = { Text("Version") },
                     supportingContent = { Text("2.0 (2)") },

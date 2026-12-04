@@ -142,7 +142,7 @@ In the iOS simulator, `DemoVpnEngine` (OpenlaneKit) checks the server or resolve
 2. **Android:**
    - Full VPN: done with OpenVPN (above). For WireGuard servers, add a second engine with `com.wireguard.android:tunnel`.
    - DNS only: done (above).
-   - Ask for permission with `VpnService.prepare()`, and show the disclosure screen Google Play requires.
+   - Disclosure: done. After the welcome screens, `VpnDisclosure` explains what the VPN carries, that the servers are VPN Gate's, and links the privacy policy. It can't be skipped, and nothing starts a VPN (button, tile, widget, auto-connect rules) until it is accepted (`AppModel.vpnConsent`). "Not now" closes the app.
 3. **iOS:**
    - Full VPN and DNS only: done (above). For WireGuard servers, add WireGuardKit to the tunnel extension.
    - The App Store only accepts VPN apps from an **organization** developer account (guideline 5.4).
@@ -159,6 +159,16 @@ git submodule update --init --recursive
 The Android build compiles OpenVPN from source, which needs Android NDK 30.0.14904198, CMake 3.22.1 and SWIG (`brew install swig`). The engine source is `third_party/ics-openvpn`, a submodule of `https://github.com/schwabe/ics-openvpn`. The `openvpn` module builds it as a library and leaves out the parts Openlane doesn't use: the engine's own screens, its API for other apps, and the OpenVPN 3 core.
 
 The iOS build uses `third_party/tunnelkit` as a local Swift package: `https://github.com/eduvpn/tunnelkit` at `bbf6d7d`, kept in this repo rather than as a submodule because of Openlane's changes. Openlane changed three things in it: it pins OpenSSL 3.5.606 (the pinned 3.5.601 download is gone), drops the WireGuard parts, and routes IPv6 into the tunnel when the server has none (`OpenVPNAdapter.swift`, marked "Openlane"). That OpenSSL build has no Intel simulator slice, so build for an Apple-silicon simulator or a device, not "Any iOS Simulator".
+
+**Release signing.** `keystore.properties` next to `settings.gradle.kts` (git ignores it and `*.jks`) names the Play upload key. The password can come from the macOS Keychain instead of the file:
+
+```
+storeFile=~/.android-keys/upload.jks
+keyAlias=upload
+keychainService=android-upload-key
+```
+
+(or `storePassword=…` / `keyPassword=…` in place of `keychainService`). Without that file, `./gradlew :androidApp:bundleRelease` makes an unsigned bundle, which Play won't take. The launcher icon is an adaptive icon (`res/mipmap-anydpi-v26`, source `androidApp/icon-source.svg`); the 512 px store icon is `fastlane/metadata/android/en-US/images/icon.png`.
 
 The debug APK is about 45 MB. Release builds are shrunk with R8 (`androidApp/proguard-rules.pro`). The app depends on Fragment 1.8.9 directly, because Play review brings in Fragment 1.1.0, which the release lint check rejects.
 

@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.androidApplication)
     alias(libs.plugins.kotlinAndroid)
@@ -18,16 +20,25 @@ android {
     buildFeatures {
         compose = true
     }
-    packaging {
-        // OpenVPN runs as a separate program (libovpnexec.so), so native libraries must be unpacked on install.
-        jniLibs {
-            useLegacyPackaging = true
-            // Built by ics-openvpn but never loaded here: the OpenVPN 3 core and an OpenSSL benchmark.
-            excludes += listOf("**/libovpn3.so", "**/libosslspeedtest.so")
+    // The Play upload key. keystore.properties (next to settings.gradle.kts, never committed) names the key:
+    // storeFile and keyAlias, plus either keychainService (the password is read from the macOS Keychain)
+    // or storePassword/keyPassword. Without it, release builds come out unsigned.
+    val keystoreFile = rootProject.file("keystore.properties")
+    val release = if (keystoreFile.exists()) {
+        val keys = Properties().apply { keystoreFile.inputStream().use { load(it) } }
+        val keychainPassword = keys.getProperty("keychainService")?.let { service ->
+            providers.exec { commandLine("security", "find-generic-password", "-s", service, "-w") }
+                .standardOutput.asText.get().trim()
         }
-        resources {
-            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        signingConfigs.create("release") {
+            storeFile = file(keys.getProperty("storeFile").replaceFirst("~", System.getProperty("user.home")))
+            storePassword = keychainPassword ?: keys.getProperty("storePassword")
+            keyAlias = keys.getProperty("keyAlias")
+            keyPassword = keychainPassword ?: keys.getProperty("keyPassword")
         }
+    } else {
+        logger.warn("keystore.properties not found: release builds will be unsigned and can't be uploaded to Play.")
+        null
     }
     buildTypes {
         getByName("release") {
@@ -35,7 +46,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = release
         }
     }
     compileOptions {

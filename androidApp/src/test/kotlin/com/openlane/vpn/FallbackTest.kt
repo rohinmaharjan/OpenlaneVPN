@@ -26,8 +26,8 @@ import kotlin.time.TimeSource
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class FallbackTest {
-    private class MemoryStore : KeyValueStore {
-        val map = mutableMapOf<String, String>()
+    private class MemoryStore(consented: Boolean = true) : KeyValueStore {
+        val map = mutableMapOf<String, String>().apply { if (consented) put("vpnConsent", "1") }
         override fun get(key: String) = map[key]
         override fun put(key: String, value: String?) { if (value == null) map.remove(key) else map[key] = value }
     }
@@ -215,11 +215,26 @@ class FallbackTest {
         }
     }
 
+    @Test fun `nothing starts a vpn before the disclosure is accepted`() = runTest(UnconfinedTestDispatcher()) {
+        val store = MemoryStore(consented = false)
+        val (model, engine) = setup(backgroundScope, store)
+        model.toggleConnection()
+        model.quickToggle()
+        model.updateAutoRules(AutoConnectRules(onWifi = true))
+        model.networkChanged(NetworkKind.Wifi, "Cafe")
+        assertTrue(engine.tried.isEmpty())
+
+        model.acceptVpnDisclosure()
+        assertEquals("1", store.map["vpnConsent"])
+        model.toggleConnection()
+        assertEquals(1, engine.tried.size)
+    }
+
     /** Servers a..e, measured fastest first. */
-    private fun setup(scope: CoroutineScope): Pair<AppModel, FakeEngine> {
+    private fun setup(scope: CoroutineScope, store: MemoryStore = MemoryStore()): Pair<AppModel, FakeEngine> {
         val engine = FakeEngine()
         val list = listOf("a", "b", "c", "d", "e").map(::server)
-        val model = AppModel(MemoryStore(), engine, FakeSource(list), scope)
+        val model = AppModel(store, engine, FakeSource(list), scope)
         model.refresh()
         list.forEachIndexed { i, s -> model.measured[s.id] = 50 + i * 10 }
         return model to engine

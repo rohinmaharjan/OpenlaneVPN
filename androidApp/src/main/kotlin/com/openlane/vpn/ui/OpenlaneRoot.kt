@@ -34,8 +34,18 @@ private enum class Tab(val label: String, val icon: ImageVector, val selectedIco
 @Composable
 fun OpenlaneRoot(model: AppModel) {
     OpenlaneTheme(model.theme) {
-        AnimatedContent(model.onboarded, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "root") { done ->
-            if (done) Tabs(model) else Onboarding(model::finishOnboarding)
+        // Welcome screens (skippable), then the VPN disclosure (not skippable), then the app.
+        val step = when {
+            !model.onboarded -> 0
+            !model.vpnConsent -> 1
+            else -> 2
+        }
+        AnimatedContent(step, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "root") {
+            when (it) {
+                0 -> Onboarding(model::finishOnboarding)
+                1 -> VpnDisclosure(model::acceptVpnDisclosure)
+                else -> Tabs(model)
+            }
         }
     }
 }

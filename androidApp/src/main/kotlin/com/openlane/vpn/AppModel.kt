@@ -71,6 +71,8 @@ class AppModel(
     val measured = mutableStateMapOf<String, Int>()
 
     var onboarded by mutableStateOf(store.get("onboarded") == "1"); private set
+    /** The user agreed to the VPN disclosure (Play's VpnService policy). Nothing starts a VPN before that. */
+    var vpnConsent by mutableStateOf(store.get("vpnConsent") == "1"); private set
     var theme by mutableStateOf(store.get("theme")?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.System); private set
     var protocol by mutableStateOf(store.get("protocol")?.let { runCatching { VpnProtocol.valueOf(it) }.getOrNull() } ?: VpnProtocol.Auto); private set
     var autoConnect by mutableStateOf(store.get("autoConnect") == "1"); private set
@@ -153,6 +155,7 @@ class AppModel(
 
     fun finishOnboarding() { onboarded = true; store.put("onboarded", "1") }
     fun replayOnboarding() { onboarded = false; store.put("onboarded", null) }
+    fun acceptVpnDisclosure() { vpnConsent = true; store.put("vpnConsent", "1") }
     fun updateTheme(t: ThemeMode) { theme = t; store.put("theme", t.name) }
 
     fun updateProtocol(p: VpnProtocol) {
@@ -289,10 +292,13 @@ class AppModel(
         }
     }
 
-    private fun connectOrWait() { if (canConnect) connectNow() else connectWhenReady = true }
+    private fun connectOrWait() {
+        if (!vpnConsent) return
+        if (canConnect) connectNow() else connectWhenReady = true
+    }
 
     /** The Quick Settings tile and the home screen widget. */
-    fun quickToggle() { if (onboarded) toggleConnection() }
+    fun quickToggle() { if (onboarded && vpnConsent) toggleConnection() }
 
     fun updateAutoConnect(v: Boolean) { autoConnect = v; store.put("autoConnect", if (v) "1" else "0") }
     fun updateKillSwitch(v: Boolean) { killSwitch = v; store.put("killSwitch", if (v) "1" else "0"); engine.setKillSwitch(v) }
@@ -326,6 +332,7 @@ class AppModel(
     private fun reconnectIfActive() { if (isActive()) connectNow() }
 
     private fun connectNow() {
+        if (!vpnConsent) return
         when (mode) {
             ConnectMode.Vpn -> {
                 val first = selected ?: return

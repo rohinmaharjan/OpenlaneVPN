@@ -36,6 +36,8 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 
 const val PRIVACY_POLICY_URL = "https://rohinmaharjan.com.np/openlane/privacy.html"
+const val SOURCE_CODE_URL = "https://github.com/rohinmaharjan/OpenlaneVPN"
+const val PLAY_ID = "com.openlane.vpn"
 
 private data class Point(val icon: ImageVector, val title: String, val body: String)
 

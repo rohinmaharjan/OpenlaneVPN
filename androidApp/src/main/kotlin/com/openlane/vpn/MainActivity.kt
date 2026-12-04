@@ -12,10 +12,6 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import com.google.android.play.core.review.ReviewManagerFactory
-import com.google.android.play.core.ktx.launchReview
-import com.google.android.play.core.ktx.requestReview
-import kotlinx.coroutines.delay
 import com.openlane.vpn.ui.OpenlaneRoot
 import com.openlane.vpn.vpn.NetworkWatcher
 import com.openlane.vpn.vpn.QuickControls
@@ -72,17 +68,6 @@ class MainActivity : ComponentActivity() {
                 if (toggleRequested) {
                     QuickControls.toggleRequested.value = false
                     model.quickToggle()
-                }
-            }
-            if (model.askForReview) {
-                LaunchedEffect(Unit) {
-                    model.reviewRequested()
-                    delay(2_000) // let "Protected" show first
-                    // Google Play decides whether the dialog actually appears; outside Play it does nothing.
-                    runCatching {
-                        val manager = ReviewManagerFactory.create(this@MainActivity)
-                        manager.launchReview(this@MainActivity, manager.requestReview())
-                    }
                 }
             }
             OpenlaneRoot(model)

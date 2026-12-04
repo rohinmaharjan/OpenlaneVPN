@@ -128,6 +128,17 @@ struct SettingsView: View {
                     Button { model.replayOnboarding() } label: {
                         Label("Show welcome screens", systemImage: "play.circle")
                     }
+                    Link(destination: URL(string: "https://rohinmaharjan.com.np/openlane/privacy.html")!) {
+                        Label("Privacy policy", systemImage: "hand.raised")
+                    }
+                    Link(destination: URL(string: "https://github.com/rohinmaharjan/OpenlaneVPN")!) {
+                        Label {
+                            VStack(alignment: .leading) {
+                                Text("Source code")
+                                Text("Free software under the GNU GPL").font(.footnote).foregroundStyle(.secondary)
+                            }
+                        } icon: { Image(systemName: "chevron.left.forwardslash.chevron.right") }
+                    }
                     LabeledContent("Version", value: appVersion)
                 }
             }

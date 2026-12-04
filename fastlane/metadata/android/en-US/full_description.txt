@@ -33,4 +33,7 @@ Openlane VPN connects through VPN Gate, a public network of servers run by volun
 HOW OPENLANE VPN USES THE VPN
 Openlane VPN uses Android's VpnService to create the encrypted tunnel (Full VPN), to send only DNS lookups through the VPN (DNS-only mode), and to hold traffic back while the kill switch is on. It does not read, store or sell your browsing or the content of your traffic. The app explains this and asks for your agreement before it connects for the first time.
 
+OPEN SOURCE
+Openlane VPN is free software under the GNU GPL, built on OpenVPN for Android (ics-openvpn). The full source code: https://github.com/rohinmaharjan/OpenlaneVPN
+
 Privacy policy: https://rohinmaharjan.com.np/openlane/privacy.html

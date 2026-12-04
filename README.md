@@ -163,7 +163,7 @@ Market research, server locations and the store listing are in [RESEARCH.md](RES
 
 In the iOS simulator, `DemoVpnEngine` (OpenlaneKit) checks the server or resolver answers and goes through the steps, but doesn't change traffic or DNS.
 
-**Licence: ics-openvpn is GPL v2 and TunnelKit is GPL v3.** Shipping the app with them means publishing its source code under the GPL. For a closed-source store app, switch to WireGuard (`com.wireguard.android:tunnel`, Apache 2.0) on your own servers.
+**Licence:** Openlane VPN is free software, GPL version 2 or later. The Android app is built with ics-openvpn and OpenVPN 2 (GPL v2) and the iOS app with TunnelKit (GPL v3, with an App Store permission). See [NOTICE.md](NOTICE.md) for which version applies to each app and for every bundled library; the licence texts are [LICENSE](LICENSE) (v3) and [LICENSE-GPL-2.0.txt](LICENSE-GPL-2.0.txt). Because of the GPL, the app uses no closed-source libraries (the Play in-app review prompt was removed for this reason; Settings has a "Rate Openlane" link instead).
 
 ## Making it real
 1. **Servers:** run your own WireGuard servers (see RESEARCH.md for which cities). Implement `ServerSource` to load your list: `data/ServerSource.kt` on Android (passed in `OpenlaneViewModel.kt`), `ServerSource.swift` in OpenlaneKit on iOS (passed in `OpenlaneApp.swift`).

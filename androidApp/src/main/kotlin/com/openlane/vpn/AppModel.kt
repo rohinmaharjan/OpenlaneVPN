@@ -48,26 +48,11 @@ class AppModel(
     var servers by mutableStateOf<List<Server>>(emptyList()); private set
     var loading by mutableStateOf(false); private set
 
-    /** Turns true once, after the third successful connect: the UI then asks the store for a rating. */
-    var askForReview by mutableStateOf(false); private set
-    fun reviewRequested() { askForReview = false }
-
     /** True once, so the notification prompt isn't repeated on every connection. */
     fun takeNotificationPrompt(): Boolean {
         if (store.get("askedNotifications") == "1") return false
         store.put("askedNotifications", "1")
         return true
-    }
-    private var wasConnected = false
-
-    private fun countConnect() {
-        if (store.get("reviewAsked") != null) return
-        val n = (store.get("connects")?.toIntOrNull() ?: 0) + 1
-        store.put("connects", n.toString())
-        if (n >= REVIEW_AFTER_CONNECTS) {
-            store.put("reviewAsked", "1")
-            askForReview = true
-        }
     }
     var loadError by mutableStateOf<String?>(null); private set
     /** Our own measured latency per server id. */
@@ -513,8 +498,6 @@ class AppModel(
         engine.serverAfterDrop = ::serverAfterDrop
         scope.launch {
             engine.state.collect { s ->
-                if (s is VpnState.Connected && !wasConnected) countConnect()
-                wasConnected = s is VpnState.Connected
                 when (s) {
                     is VpnState.Failed -> {
                         attempting?.let { failing[it.id] = true }
@@ -548,8 +531,5 @@ class AppModel(
 
 /** Dead servers an automatic pick swaps per connect before it settles and shows the hint. */
 const val MAX_DEAD_SWAPS = 3
-
-/** Successful connects before the app asks for a store rating (once). */
-const val REVIEW_AFTER_CONNECTS = 3
 
 data class SpeedResult(val context: String, val pingMs: Int, val downMbps: Double, val upMbps: Double)

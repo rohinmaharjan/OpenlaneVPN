@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CallSplit
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.AutoMode
 import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.BookmarkBorder
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.Policy
+import androidx.compose.material.icons.rounded.StarRate
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -176,6 +178,12 @@ fun SettingsScreen(model: AppModel) {
                 NavItem(Icons.Rounded.PlayCircleOutline, "Show welcome screens", null) { model.replayOnboarding() }
                 val uri = LocalUriHandler.current
                 NavItem(Icons.Rounded.Policy, "Privacy policy", null) { uri.openUri(PRIVACY_POLICY_URL) }
+                // The Play app if it's there, the web page if not.
+                NavItem(Icons.Rounded.StarRate, "Rate Openlane", "On Google Play") {
+                    runCatching { uri.openUri("market://details?id=$PLAY_ID") }
+                        .onFailure { uri.openUri("https://play.google.com/store/apps/details?id=$PLAY_ID") }
+                }
+                NavItem(Icons.Rounded.Code, "Source code", "Free software under the GNU GPL") { uri.openUri(SOURCE_CODE_URL) }
                 ListItem(
                     headlineContent = { Text("Version") },
                     supportingContent = { Text("2.0 (2)") },

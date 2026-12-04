@@ -4,6 +4,12 @@
 #   ./run-ui-tests.sh testFullVpnConnectsAndChangesIp   one test (or several)
 #   OPENLANE_SPEED=1 ./run-ui-tests.sh                  include the speed test (uses 100-200 MB)
 #   DEVICE=<udid> ./run-ui-tests.sh
+#   OPENLANE_TRUSTED_WIFI="<Wi-Fi name>" ./run-ui-tests.sh testAutoConnectRulesFollowTheNetwork
+#   OPENLANE_SOAK_MINUTES=30 ./run-ui-tests.sh testLongSessionStaysUp
+#   ./run-ui-tests.sh --reboot                          connect, restart the phone, check the VPN came back
+#
+# A run that prints nothing for 10 minutes is stuck (it happens after some failures): it is stopped
+# and the VPN turned off.
 #
 # While the tests run, this script answers two markers the tests print:
 #   OPENLANE_FAIL_NEXT_NOW   copies debug-fail-next into the app, so the next server "fails"
@@ -22,10 +28,35 @@ if [ -z "$DEVICE" ]; then
   exit 1
 fi
 
+if [ "${1:-}" = "--reboot" ]; then
+  export OPENLANE_REBOOT=1
+  "$0" testRebootPrepare || exit 1
+  echo "[mac] restarting the iPhone"
+  xcrun devicectl device reboot --device "$DEVICE" >/dev/null 2>&1 || { echo "[mac] couldn't restart it" >&2; exit 1; }
+  sleep 20
+  echo "[mac] waiting for the iPhone to come back. Unlock it with the passcode when it asks."
+  for _ in $(seq 1 120); do
+    json=$(mktemp)
+    if xcrun devicectl device info lockState --device "$DEVICE" -j "$json" >/dev/null 2>&1 \
+       && python3 -c 'import json,sys; r=json.load(open(sys.argv[1]))["result"]; sys.exit(0 if r.get("unlockedSinceBoot") else 1)' "$json"; then
+      unlocked=1; break
+    fi
+    sleep 5
+  done
+  [ "${unlocked:-}" = 1 ] || { echo "[mac] the iPhone wasn't unlocked within 10 minutes" >&2; exit 1; }
+  echo "[mac] unlocked; giving iOS 30 s to start the VPN by itself"
+  sleep 30
+  OPENLANE_KEEP_VPN=1 "$0" testRebootVpnIsBack
+  exit $?
+fi
+
 # A test that failed while connected can leave the kill switch holding all traffic, and an
 # offline iPhone won't launch the test runner. Debug builds turn the VPN off with this argument.
-xcrun devicectl device process launch --device "$DEVICE" --terminate-existing com.eynoratech.openlanevpn -- -openlane-stop-vpn >/dev/null 2>&1 \
-  && sleep 3 && echo "[mac] turned the VPN off before the run"
+stop_vpn() {
+  xcrun devicectl device process launch --device "$DEVICE" --terminate-existing $APP_ID -- -openlane-stop-vpn >/dev/null 2>&1 \
+    && sleep 3 && echo "[mac] turned the VPN off"
+}
+[ -z "${OPENLANE_KEEP_VPN:-}" ] && stop_vpn
 
 only=()
 for t in "$@"; do only+=("-only-testing:OpenlaneUITests/OpenlaneUITests/$t"); done
@@ -37,6 +68,9 @@ log="build/ui-tests/run-$stamp.log"
 
 export TEST_RUNNER_OPENLANE_SPEED="${OPENLANE_SPEED:-0}"
 export TEST_RUNNER_OPENLANE_MAC_HELPER=1
+export TEST_RUNNER_OPENLANE_TRUSTED_WIFI="${OPENLANE_TRUSTED_WIFI:-}"
+export TEST_RUNNER_OPENLANE_SOAK_MINUTES="${OPENLANE_SOAK_MINUTES:-0}"
+export TEST_RUNNER_OPENLANE_REBOOT="${OPENLANE_REBOOT:-0}"
 xcodebuild test -project iosApp.xcodeproj -scheme iosApp \
   -destination "id=$DEVICE" -allowProvisioningUpdates \
   -derivedDataPath build/ui-tests -resultBundlePath "build/ui-tests/results-$stamp.xcresult" \
@@ -81,6 +115,7 @@ kill_tunnel() {
 
 # Show progress and answer markers until xcodebuild ends.
 seen=0
+quiet=0
 while :; do
   alive=1; kill -0 $xcb 2>/dev/null || alive=0
   total=$(wc -l < "$log")
@@ -94,8 +129,17 @@ while :; do
       if [[ "$line" =~ Test\ Case\ .*(passed|failed|skipped)|error:|Openlane\ UI\ test|\*\*\  ]]; then echo "$line"; fi
     done
     seen=$total
+    quiet=0
+  else
+    quiet=$((quiet + 1))
   fi
   [ $alive = 0 ] && { wait $xcb; status=$?; break; }
+  if [ $quiet -ge 600 ]; then
+    echo "[mac] nothing printed for 10 minutes: the run is stuck, stopping it"
+    kill $xcb 2>/dev/null; sleep 3; kill -9 $xcb 2>/dev/null
+    stop_vpn
+    status=1; break
+  fi
   sleep 1
 done
 echo "Full log: iosApp/$log"

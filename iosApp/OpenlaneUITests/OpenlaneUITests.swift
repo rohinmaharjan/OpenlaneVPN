@@ -22,9 +22,13 @@ final class OpenlaneUITests: XCTestCase {
 
     /// Every test ends with the VPN off, passed or failed: with the kill switch on, a tunnel left
     /// running to a dead server keeps the phone offline, and then the next tests can't even launch.
+    /// Set by a test that must leave the VPN on (the first half of the reboot test).
+    private var leaveConnected = false
+
     override func tearDown() async throws {
-        guard let app, app.state == .runningForeground else { return }
-        let tab = app.tabBars.buttons["Connect"]
+        guard !leaveConnected, let app else { return }
+        if app.state != .runningForeground { app.activate() }
+        let tab = tabButton("Connect")
         guard tab.exists else { return }
         tab.tap()
         let power = app.buttons["connect.power"]
@@ -50,7 +54,7 @@ final class OpenlaneUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["One tap and you're on"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Skip"].exists, "Skip should be gone on the last page")
         app.buttons["Get started"].tap()
-        XCTAssertTrue(app.tabBars.buttons["Connect"].waitForExistence(timeout: 5))
+        XCTAssertTrue(tabButton("Connect").waitForExistence(timeout: 5))
     }
 
     func testEveryTabOpens() {
@@ -134,20 +138,21 @@ final class OpenlaneUITests: XCTestCase {
         let fastest = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Fastest server'")).firstMatch
         XCTAssertTrue(fastest.waitForExistence(timeout: 60), "The server list didn't load")
 
-        let search = app.searchFields.firstMatch
-        if !search.exists { app.swipeDown() }
-        XCTAssertTrue(search.waitForExistence(timeout: 5))
-        search.tap()
+        let search = openSearch()
+        XCTAssertTrue(search.exists)
         search.typeText("Japan")
         let japan = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Japan'")).firstMatch
         XCTAssertTrue(japan.waitForExistence(timeout: 5), "Searching Japan found nothing")
         XCTAssertFalse(fastest.exists, "Fastest server should hide while searching")
-        // iOS 26 names the button Close, older versions Cancel.
-        let close = app.buttons.matching(NSPredicate(format: "label IN {'Close', 'Cancel'}")).firstMatch
-        if close.exists { close.tap() } else { search.clearText() }
+        closeSearch()
 
-        let favourites = app.navigationBars["Locations"].descendants(matching: .any)
+        var favourites = app.navigationBars["Locations"].descendants(matching: .any)
             .matching(NSPredicate(format: "label == 'Favourites'")).firstMatch
+        if !favourites.waitForExistence(timeout: 3) { // iPad keeps the toolbar outside the navigation bar
+            favourites = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "label == 'Favourites' AND (elementType == %d OR elementType == %d)",
+                                      XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.toggle.rawValue)).firstMatch
+        }
         XCTAssertTrue(favourites.waitForExistence(timeout: 5), "No Favourites button")
         favourites.tap()
         XCTAssertFalse(fastest.waitForExistence(timeout: 2), "Fastest server should hide when showing favourites")
@@ -259,9 +264,7 @@ final class OpenlaneUITests: XCTestCase {
         for country in countries.prefix(4) {
             openTab("Locations")
             closeSearch() // clears what the last round typed
-            let search = app.searchFields.firstMatch
-            if !search.exists { app.swipeDown() }
-            search.tap()
+            let search = openSearch()
             search.typeText(country.name)
             // A server the phone could time (has a latency) is one that answers.
             let rows = app.buttons.matching(NSPredicate(format: "label CONTAINS ' users · ' AND label ENDSWITH ' ms'"))
@@ -443,6 +446,178 @@ final class OpenlaneUITests: XCTestCase {
         try waitForStatus("Not protected", timeout: 30)
     }
 
+    // MARK: Outside the app: Control Center, the widget, network changes, reboot, long sessions
+
+    /// Needs the Openlane control added to Control Center once (Edit → Add a Control → Openlane).
+    func testControlCenterButtonTogglesVpn() async throws {
+        try requireDevice()
+        openTab("Connect")
+        try await ensureDisconnected()
+        app.buttons["Full VPN"].tap()
+
+        for (want, timeout) in [("Protected", 150.0), ("Not protected", 30.0)] {
+            XCUIDevice.shared.press(.home)
+            openControlCenter()
+            let control = springboard.buttons["Openlane"]
+            guard control.waitForExistence(timeout: 5) else {
+                XCUIDevice.shared.press(.home)
+                app.activate()
+                throw XCTSkip("Add the Openlane control to Control Center first")
+            }
+            control.tap()
+            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10), "The control didn't open Openlane")
+            openTab("Connect")
+            allowVpnConfigurationIfAsked()
+            try waitForStatus(want, timeout: timeout)
+            dismissReviewIfShown()
+            print("Openlane UI test: Control Center button → \(want)")
+        }
+    }
+
+    /// Needs the small Openlane widget on the first Home Screen page.
+    func testHomeScreenWidgetTogglesVpn() async throws {
+        try requireDevice()
+        openTab("Connect")
+        try await ensureDisconnected()
+        app.buttons["Full VPN"].tap()
+
+        for (button, want, timeout) in [("Connect", "Protected", 150.0), ("Turn off", "Not protected", 30.0)] {
+            XCUIDevice.shared.press(.home)
+            // The widget reloads when the connection changes, so its button says what will happen.
+            let widgetButton = springboard.buttons.matching(NSPredicate(format: "label == %@", button)).firstMatch
+            guard widgetButton.waitForExistence(timeout: 10) else {
+                let other = springboard.buttons.matching(NSPredicate(format: "label IN {'Connect', 'Turn off'}")).firstMatch
+                app.activate()
+                if other.exists { XCTFail("The widget shows \"\(other.label)\", expected \"\(button)\""); return }
+                throw XCTSkip("Put the Openlane widget on the first Home Screen page first")
+            }
+            widgetButton.tap()
+            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10), "The widget didn't open Openlane")
+            openTab("Connect")
+            allowVpnConfigurationIfAsked()
+            try waitForStatus(want, timeout: timeout)
+            dismissReviewIfShown()
+            print("Openlane UI test: widget \"\(button)\" → \(want)")
+        }
+    }
+
+    /// Rules on Wi-Fi and mobile data with this Wi-Fi trusted (kill switch off): iOS drops the VPN
+    /// on the trusted Wi-Fi, connects it by itself on mobile data, and drops it again back on Wi-Fi.
+    /// Needs OPENLANE_TRUSTED_WIFI (the phone's Wi-Fi name) and the phone on a cable, not Wi-Fi.
+    func testAutoConnectRulesFollowTheNetwork() async throws {
+        continueAfterFailure = true // always reach the clean-up, which turns Wi-Fi back on
+        try requireDevice()
+        guard let wifi = ProcessInfo.processInfo.environment["OPENLANE_TRUSTED_WIFI"], !wifi.isEmpty else {
+            throw XCTSkip("Set OPENLANE_TRUSTED_WIFI to the phone's Wi-Fi name")
+        }
+        openTab("Connect")
+        try await ensureDisconnected()
+        app.buttons["Full VPN"].tap()
+        setSwitch("Kill switch", on: false)
+        setRules(wifi: true, cellular: true, trusted: wifi)
+        defer {
+            setWifi(on: true)
+            app.activate()
+            openTab("Settings")
+            setRules(wifi: false, cellular: false, trusted: nil)
+            setSwitch("Kill switch", on: true)
+        }
+
+        // Connecting once arms the rules; on the trusted Wi-Fi iOS then takes the VPN down.
+        openTab("Connect")
+        app.buttons["connect.power"].tap()
+        allowVpnConfigurationIfAsked()
+        _ = waitForStatusQuietly("Protected", timeout: 150)
+        dismissReviewIfShown()
+        XCTAssertTrue(waitForStatusQuietly("Not protected", timeout: 60), "Stayed on: \(status()) on trusted Wi-Fi")
+        let home = try await trace()
+
+        setWifi(on: false) // mobile data now
+        app.activate()
+        openTab("Connect")
+        XCTAssertTrue(waitForStatusQuietly("Protected", timeout: 150), "iOS didn't connect on mobile data: \(status())")
+        let onCellular = try await trace()
+        print("Openlane UI test: mobile data, iOS connected the VPN, traffic leaves from \(onCellular.loc)")
+        XCTAssertNotEqual(onCellular.ip, home.ip)
+
+        setWifi(on: true)
+        app.activate()
+        openTab("Connect")
+        XCTAssertTrue(waitForStatusQuietly("Not protected", timeout: 90), "Stayed on: \(status()) back on trusted Wi-Fi")
+        print("Openlane UI test: back on trusted Wi-Fi, iOS turned the VPN off")
+    }
+
+    /// First half of the reboot check (run-ui-tests.sh --reboot): connect with the kill switch on and leave it on.
+    func testRebootPrepare() async throws {
+        try requireDevice()
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["OPENLANE_REBOOT"] == "1", "Run with run-ui-tests.sh --reboot")
+        openTab("Connect")
+        try await ensureDisconnected()
+        app.buttons["Full VPN"].tap()
+        setSwitch("Kill switch", on: true)
+        openTab("Connect")
+        app.buttons["connect.power"].tap()
+        allowVpnConfigurationIfAsked()
+        try waitForStatus("Protected", timeout: 150)
+        dismissReviewIfShown()
+        leaveConnected = true
+    }
+
+    /// Second half, after the phone restarted and was unlocked: the VPN should be back without a tap.
+    func testRebootVpnIsBack() async throws {
+        try requireDevice()
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["OPENLANE_REBOOT"] == "1", "Run with run-ui-tests.sh --reboot")
+        openTab("Connect")
+        try waitForStatus("Protected", timeout: 120)
+        let tunnelled = try await trace()
+        app.buttons["connect.power"].tap()
+        try waitForStatus("Not protected", timeout: 30)
+        let home = try await trace()
+        print("Openlane UI test: after the restart the VPN was back, traffic left from \(tunnelled.loc)")
+        XCTAssertNotEqual(tunnelled.ip, home.ip, "Protected, but traffic wasn't going through the VPN")
+    }
+
+    /// Stays connected for OPENLANE_SOAK_MINUTES and checks the connection every 30 s.
+    func testLongSessionStaysUp() async throws {
+        continueAfterFailure = true
+        try requireDevice()
+        guard let minutes = ProcessInfo.processInfo.environment["OPENLANE_SOAK_MINUTES"].flatMap(Double.init), minutes > 0 else {
+            throw XCTSkip("Set OPENLANE_SOAK_MINUTES")
+        }
+        openTab("Connect")
+        try await ensureDisconnected()
+        app.buttons["Full VPN"].tap()
+        pickFastestServer()
+        let home = try await trace()
+        openTab("Connect")
+        app.buttons["connect.power"].tap()
+        allowVpnConfigurationIfAsked()
+        try waitForStatus("Protected", timeout: 150)
+        dismissReviewIfShown()
+
+        let end = Date().addingTimeInterval(minutes * 60)
+        var checks = 0, failed = 0, leaked = 0, notProtected = 0
+        var servers: [String] = []
+        while Date() < end {
+            checks += 1
+            if status() != "Protected" { notProtected += 1 }
+            if let host = serverHost(), servers.last != host { servers.append(host) }
+            if let t = await traceOnce(timeout: 15) {
+                if t.ip == home.ip { leaked += 1 }
+            } else {
+                failed += 1
+            }
+            if checks % 10 == 0 {
+                print("Openlane UI test: long session, \(checks) checks, \(failed) failed, \(leaked) leaked, \(notProtected) not protected, traffic \(stat("Download")) down")
+            }
+            try await Task.sleep(for: .seconds(30))
+        }
+        print("Openlane UI test: long session of \(Int(minutes)) min: \(checks) checks, \(failed) failed, \(leaked) leaked, \(notProtected) not protected, servers \(servers.joined(separator: " → ")), traffic \(stat("Download")) down / \(stat("Upload")) up")
+        XCTAssertEqual(leaked, 0, "Traffic left outside the VPN")
+        XCTAssertLessThanOrEqual(failed, max(1, checks / 10), "Too many checks failed")
+        XCTAssertEqual(status(), "Protected")
+    }
+
     /// The Mac makes the first server "pass no traffic"; an automatic pick should move to another.
     func testDeadServerIsSwappedForAnother() async throws {
         try requireDevice()
@@ -541,9 +716,19 @@ final class OpenlaneUITests: XCTestCase {
         if skip.waitForExistence(timeout: 3) { skip.tap() }
     }
 
+    /// iPhone: the tab bar at the bottom. iPad: the tabs sit at the top and aren't a tab bar.
+    private func tabButton(_ name: String) -> XCUIElement {
+        let bar = app.tabBars.buttons[name]
+        if bar.exists { return bar }
+        // iPad's tab buttons are named after their icon, with the tab name as the label.
+        let top = app.buttons.matching(NSPredicate(format: "label == %@ AND NOT (identifier BEGINSWITH 'connect.')", name)).firstMatch
+        return top.exists ? top : bar
+    }
+
     private func openTab(_ name: String) {
-        let tab = app.tabBars.buttons[name]
-        XCTAssertTrue(tab.waitForExistence(timeout: 5), "No \(name) tab")
+        var tab = tabButton(name)
+        if !tab.waitForExistence(timeout: 5) { tab = tabButton(name) }
+        XCTAssertTrue(tab.exists, "No \(name) tab")
         tab.tap()
     }
 
@@ -582,6 +767,61 @@ final class OpenlaneUITests: XCTestCase {
         XCTAssertTrue(element.exists, "Couldn't find \(element)", file: file, line: line)
     }
 
+    // MARK: Helpers for the system screens
+
+    private func openControlCenter() {
+        let start = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.005))
+        let end = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.6))
+        start.press(forDuration: 0.1, thenDragTo: end)
+    }
+
+    /// Wi-Fi on or off from Control Center (off means "disconnect from this network" there).
+    private func setWifi(on: Bool) {
+        XCUIDevice.shared.press(.home)
+        openControlCenter()
+        let wifi = springboard.buttons["wifi-button"]
+        guard wifi.waitForExistence(timeout: 5) else { XCTFail("No Wi-Fi button in Control Center"); return }
+        let isOn = (wifi.value as? String) == "1"
+        if isOn != on { wifi.tap() }
+        print("Openlane UI test: Wi-Fi turned \(on ? "on" : "off")")
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: on ? 8 : 4) // time to join, or to move to mobile data
+    }
+
+    private func setRules(wifi: Bool, cellular: Bool, trusted: String?) {
+        openTab("Settings")
+        openSettingsPage("Auto-connect rules", title: "Auto-connect rules")
+        for (name, want) in [("Connect on Wi-Fi", wifi), ("Connect on mobile data", cellular)] {
+            let toggle = app.switches[name]
+            XCTAssertTrue(toggle.waitForExistence(timeout: 3), "No \(name) switch")
+            if (toggle.value as? String == "1") != want { flip(toggle) }
+        }
+        if let trusted {
+            let field = app.textFields["Wi-Fi name, exactly as shown"]
+            if !app.staticTexts[trusted].exists {
+                field.tap()
+                field.typeText(trusted)
+                app.buttons["Add"].tap()
+            }
+        } else {
+            for row in app.staticTexts.allElementsBoundByIndex where row.label.contains(ProcessInfo.processInfo.environment["OPENLANE_TRUSTED_WIFI"] ?? "\u{0}") {
+                row.swipeLeft()
+                app.buttons["Delete"].tap()
+            }
+        }
+        goBack()
+    }
+
+    private func serverHost() -> String? {
+        let parts = app.buttons["connect.server"].label.components(separatedBy: ", ")
+        return parts.count > 3 ? parts[3] : nil
+    }
+
+    private func stat(_ title: String) -> String {
+        let el = app.staticTexts["stat.\(title)"]
+        return el.exists ? el.label : "?"
+    }
+
     private func status() -> String { app.staticTexts["connect.status"].label }
 
     private func waitForStatusQuietly(_ text: String, timeout: TimeInterval) -> Bool {
@@ -601,9 +841,26 @@ final class OpenlaneUITests: XCTestCase {
         return letters.count >= 2 ? letters.prefix(2).joined() : nil
     }
 
+    /// iPhone: the search field under the title (pulled into view if hidden). iPad: a Search button that opens it.
+    @discardableResult private func openSearch() -> XCUIElement {
+        let search = app.searchFields.firstMatch
+        if !search.exists {
+            let button = app.buttons.matching(NSPredicate(format: "label == 'Search'")).firstMatch
+            if button.exists { button.tap() } else { app.swipeDown() }
+        }
+        if search.waitForExistence(timeout: 5) { search.tap() }
+        return search
+    }
+
+    /// iPhone: Close (iOS 26) or Cancel. iPad has neither: clear the text and hide the keyboard,
+    /// and the field folds back into its Search button.
     private func closeSearch() {
         let close = app.buttons.matching(NSPredicate(format: "label IN {'Close', 'Cancel'}")).firstMatch
-        if close.exists { close.tap() }
+        if close.exists { close.tap(); return }
+        let clear = app.searchFields.buttons["Clear text"]
+        if clear.exists { clear.tap() }
+        let hide = app.buttons["Hide keyboard"]
+        if hide.exists { hide.tap() }
     }
 
     private func pickFastestServer() {

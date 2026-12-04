@@ -1,4 +1,4 @@
-import OpenlaneKit
+import QuietrouteKit
 import SwiftUI
 
 /// A text field whose button adds what was typed. `onAdd` returns an error message, or nil when it worked.
@@ -102,7 +102,7 @@ struct AutoConnectRulesView: View {
                 Toggle("Connect on Wi-Fi", isOn: binding(\.onWifi))
                 Toggle("Connect on mobile data", isOn: binding(\.onCellular))
             } footer: {
-                Text("iOS follows these even when Openlane is closed. They start after your next connection, and turning the VPN off pauses them until you connect again.")
+                Text("iOS follows these even when Quietroute is closed. They start after your next connection, and turning the VPN off pauses them until you connect again.")
             }
 
             Section {

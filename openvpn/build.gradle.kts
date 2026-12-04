@@ -29,9 +29,9 @@ abstract class PatchEngine : DefaultTask() {
         }
         insertAfter(
             "ParcelFileDescriptor pfd = openTun(tunConfig);",
-            "com.openlane.openvpn.TunnelHold.opened(pfd, mProfile != null && mProfile.mPersistTun);",
+            "com.quietroute.openvpn.TunnelHold.opened(pfd, mProfile != null && mProfile.mPersistTun);",
         )
-        insertAfter("private void endVpnService() {", "com.openlane.openvpn.TunnelHold.ended();")
+        insertAfter("private void endVpnService() {", "com.quietroute.openvpn.TunnelHold.ended();")
         service.writeText(code)
     }
 }

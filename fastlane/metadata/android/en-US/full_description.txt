@@ -1,11 +1,11 @@
-Openlane VPN keeps your connection private with one tap.
+Quietroute VPN keeps your connection private with one tap.
 
-Connect on café, airport and hotel Wi-Fi without worrying about who else is on the network. Openlane VPN encrypts the traffic between your phone and the VPN server and hides your IP address from the sites you visit, like a secure proxy for your whole phone.
+Connect on café, airport and hotel Wi-Fi without worrying about who else is on the network. Quietroute VPN encrypts the traffic between your phone and the VPN server and hides your IP address from the sites you visit, like a secure proxy for your whole phone.
 
-WHY OPENLANE VPN
+WHY QUIETROUTE VPN
 • One-tap VPN connect, with a clear status that shows when you're protected
 • VPN servers in many countries, with live ping so you can pick the fastest
-• Smart server choice: if a server connects but passes no traffic, Openlane moves to the next fastest one by itself
+• Smart server choice: if a server connects but passes no traffic, Quietroute moves to the next fastest one by itself
 • Kill switch: if the VPN drops, your apps' traffic is held back until it reconnects, instead of leaking onto your normal connection
 • Split tunneling: choose which apps use the VPN and which go direct
 • Built-in VPN speed test: check ping, download and upload, on or off the VPN
@@ -19,7 +19,7 @@ WHY OPENLANE VPN
 • Clean, native design with light and dark modes, for phones and tablets
 
 PUBLIC WI-FI SECURITY
-Hotspots in cafés, hotels and airports are shared with strangers. With Openlane VPN on, they see only encrypted traffic going to the VPN server.
+Hotspots in cafés, hotels and airports are shared with strangers. With Quietroute VPN on, they see only encrypted traffic going to the VPN server.
 
 HIDE YOUR IP ADDRESS
 Websites and apps see the VPN server's IP address instead of yours.
@@ -28,12 +28,12 @@ FREE, NO ACCOUNT, NO ADS
 Free to use, with no sign-up, no email, no advertising and no analytics in the app. Your settings and speed test results stay on your phone.
 
 ABOUT THE SERVERS
-Openlane VPN connects through VPN Gate, a public network of servers run by volunteers for an academic project of the University of Tsukuba, Japan. Openlane does not run these servers. The server you use can see your IP address and which sites your apps connect to, but not the content of secure (HTTPS) pages. Speeds vary from server to server; the live ping and the speed test help you find a good one.
+Quietroute VPN connects through VPN Gate, a public network of servers run by volunteers for an academic project of the University of Tsukuba, Japan. Quietroute does not run these servers. The server you use can see your IP address and which sites your apps connect to, but not the content of secure (HTTPS) pages. Speeds vary from server to server; the live ping and the speed test help you find a good one.
 
-HOW OPENLANE VPN USES THE VPN
-Openlane VPN uses Android's VpnService to create the encrypted tunnel (Full VPN), to send only DNS lookups through the VPN (DNS-only mode), and to hold traffic back while the kill switch is on. It does not read, store or sell your browsing or the content of your traffic. The app explains this and asks for your agreement before it connects for the first time.
+HOW QUIETROUTE VPN USES THE VPN
+Quietroute VPN uses Android's VpnService to create the encrypted tunnel (Full VPN), to send only DNS lookups through the VPN (DNS-only mode), and to hold traffic back while the kill switch is on. It does not read, store or sell your browsing or the content of your traffic. The app explains this and asks for your agreement before it connects for the first time.
 
 OPEN SOURCE
-Openlane VPN is free software under the GNU GPL, built on OpenVPN for Android (ics-openvpn). The full source code: https://github.com/rohinmaharjan/OpenlaneVPN
+Quietroute VPN is free software under the GNU GPL, built on OpenVPN for Android (ics-openvpn). The full source code: https://github.com/rohinmaharjan/QuietrouteVPN
 
-Privacy policy: https://rohinmaharjan.com.np/openlane/privacy.html
+Privacy policy: https://rohinmaharjan.com.np/quietroute/privacy.html

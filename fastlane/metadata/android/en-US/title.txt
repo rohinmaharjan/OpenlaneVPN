@@ -1,1 +1,1 @@
-Openlane: Fast VPN & Proxy
+Quietroute: Fast VPN & Proxy

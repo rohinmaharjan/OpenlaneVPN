@@ -18,11 +18,11 @@
     </queries>
 
     <application
-        android:name=".OpenlaneApp"
+        android:name=".QuietrouteApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:label="Openlane"
+        android:label="Quietroute"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar"
         tools:replace="android:allowBackup">
@@ -46,7 +46,7 @@
             android:theme="@android:style/Theme.NoDisplay" />
         <!-- The OpenVPN engine's notification and its Reconnect button open these names. -->
         <activity-alias
-            android:name="com.openlane.vpn.activities.MainActivity"
+            android:name="com.quietroute.vpn.activities.MainActivity"
             android:exported="false"
             android:targetActivity=".vpn.OpenAppActivity" />
         <activity-alias
@@ -75,25 +75,25 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay" />
         <service
-            android:name=".vpn.OpenlaneTile"
+            android:name=".vpn.QuietrouteTile"
             android:exported="true"
             android:icon="@drawable/ic_power"
-            android:label="Openlane"
+            android:label="Quietroute"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
         <receiver
-            android:name=".vpn.OpenlaneWidget"
+            android:name=".vpn.QuietrouteWidget"
             android:exported="false"
-            android:label="Openlane">
+            android:label="Quietroute">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/widget_openlane" />
+                android:resource="@xml/widget_quietroute" />
         </receiver>
         <!-- DNS only: a VPN that carries just DNS lookups. -->
         <service

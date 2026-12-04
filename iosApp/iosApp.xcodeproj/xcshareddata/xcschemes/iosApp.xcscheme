@@ -34,8 +34,8 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "AA00000000000000000003T0"
-               BuildableName = "OpenlaneUITests.xctest"
-               BlueprintName = "OpenlaneUITests"
+               BuildableName = "QuietrouteUITests.xctest"
+               BlueprintName = "QuietrouteUITests"
                ReferencedContainer = "container:iosApp.xcodeproj">
             </BuildableReference>
          </TestableReference>

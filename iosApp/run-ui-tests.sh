@@ -2,19 +2,19 @@
 # Runs the iOS UI tests on a connected iPhone, tapping through the app.
 #   ./run-ui-tests.sh                                   every test except the speed test
 #   ./run-ui-tests.sh testFullVpnConnectsAndChangesIp   one test (or several)
-#   OPENLANE_SPEED=1 ./run-ui-tests.sh                  include the speed test (uses 100-200 MB)
+#   QUIETROUTE_SPEED=1 ./run-ui-tests.sh                  include the speed test (uses 100-200 MB)
 #   DEVICE=<udid> ./run-ui-tests.sh
-#   OPENLANE_TRUSTED_WIFI="<Wi-Fi name>" ./run-ui-tests.sh testAutoConnectRulesFollowTheNetwork
-#   OPENLANE_SOAK_MINUTES=30 ./run-ui-tests.sh testLongSessionStaysUp
+#   QUIETROUTE_TRUSTED_WIFI="<Wi-Fi name>" ./run-ui-tests.sh testAutoConnectRulesFollowTheNetwork
+#   QUIETROUTE_SOAK_MINUTES=30 ./run-ui-tests.sh testLongSessionStaysUp
 #   ./run-ui-tests.sh --reboot                          connect, restart the phone, check the VPN came back
 #
 # A run that prints nothing for 10 minutes is stuck (it happens after some failures): it is stopped
 # and the VPN turned off.
 #
 # While the tests run, this script answers two markers the tests print:
-#   OPENLANE_FAIL_NEXT_NOW   copies debug-fail-next into the app, so the next server "fails"
-#   OPENLANE_DEAD_NEXT_NOW   copies debug-dead-next into the app, so the next server "passes no traffic"
-#   OPENLANE_KILL_TUNNEL_NOW kills the Packet Tunnel process, to test the kill switch
+#   QUIETROUTE_FAIL_NEXT_NOW   copies debug-fail-next into the app, so the next server "fails"
+#   QUIETROUTE_DEAD_NEXT_NOW   copies debug-dead-next into the app, so the next server "passes no traffic"
+#   QUIETROUTE_KILL_TUNNEL_NOW kills the Packet Tunnel process, to test the kill switch
 set -uo pipefail
 cd "$(dirname "$0")"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
@@ -29,7 +29,7 @@ if [ -z "$DEVICE" ]; then
 fi
 
 if [ "${1:-}" = "--reboot" ]; then
-  export OPENLANE_REBOOT=1
+  export QUIETROUTE_REBOOT=1
   "$0" testRebootPrepare || exit 1
   echo "[mac] restarting the iPhone"
   xcrun devicectl device reboot --device "$DEVICE" >/dev/null 2>&1 || { echo "[mac] couldn't restart it" >&2; exit 1; }
@@ -46,31 +46,31 @@ if [ "${1:-}" = "--reboot" ]; then
   [ "${unlocked:-}" = 1 ] || { echo "[mac] the iPhone wasn't unlocked within 10 minutes" >&2; exit 1; }
   echo "[mac] unlocked; giving iOS 30 s to start the VPN by itself"
   sleep 30
-  OPENLANE_KEEP_VPN=1 "$0" testRebootVpnIsBack
+  QUIETROUTE_KEEP_VPN=1 "$0" testRebootVpnIsBack
   exit $?
 fi
 
 # A test that failed while connected can leave the kill switch holding all traffic, and an
 # offline iPhone won't launch the test runner. Debug builds turn the VPN off with this argument.
 stop_vpn() {
-  xcrun devicectl device process launch --device "$DEVICE" --terminate-existing $APP_ID -- -openlane-stop-vpn >/dev/null 2>&1 \
+  xcrun devicectl device process launch --device "$DEVICE" --terminate-existing $APP_ID -- -quietroute-stop-vpn >/dev/null 2>&1 \
     && sleep 3 && echo "[mac] turned the VPN off"
 }
-[ -z "${OPENLANE_KEEP_VPN:-}" ] && stop_vpn
+[ -z "${QUIETROUTE_KEEP_VPN:-}" ] && stop_vpn
 
 only=()
-for t in "$@"; do only+=("-only-testing:OpenlaneUITests/OpenlaneUITests/$t"); done
+for t in "$@"; do only+=("-only-testing:QuietrouteUITests/QuietrouteUITests/$t"); done
 
 mkdir -p build/ui-tests
 stamp=$(date +%Y%m%d-%H%M%S)
 log="build/ui-tests/run-$stamp.log"
 : > "$log"
 
-export TEST_RUNNER_OPENLANE_SPEED="${OPENLANE_SPEED:-0}"
-export TEST_RUNNER_OPENLANE_MAC_HELPER=1
-export TEST_RUNNER_OPENLANE_TRUSTED_WIFI="${OPENLANE_TRUSTED_WIFI:-}"
-export TEST_RUNNER_OPENLANE_SOAK_MINUTES="${OPENLANE_SOAK_MINUTES:-0}"
-export TEST_RUNNER_OPENLANE_REBOOT="${OPENLANE_REBOOT:-0}"
+export TEST_RUNNER_QUIETROUTE_SPEED="${QUIETROUTE_SPEED:-0}"
+export TEST_RUNNER_QUIETROUTE_MAC_HELPER=1
+export TEST_RUNNER_QUIETROUTE_TRUSTED_WIFI="${QUIETROUTE_TRUSTED_WIFI:-}"
+export TEST_RUNNER_QUIETROUTE_SOAK_MINUTES="${QUIETROUTE_SOAK_MINUTES:-0}"
+export TEST_RUNNER_QUIETROUTE_REBOOT="${QUIETROUTE_REBOOT:-0}"
 xcodebuild test -project iosApp.xcodeproj -scheme iosApp \
   -destination "id=$DEVICE" -allowProvisioningUpdates \
   -derivedDataPath build/ui-tests -resultBundlePath "build/ui-tests/results-$stamp.xcresult" \
@@ -91,7 +91,7 @@ tunnel_pid() {
 import json, sys
 d = json.load(open(sys.argv[1]))
 for p in d.get("result", {}).get("runningProcesses", []):
-    if "OpenlaneTunnel" in p.get("executable", ""):
+    if "QuietrouteTunnel" in p.get("executable", ""):
         print(p["processIdentifier"]); break
 ' "$json"
 }
@@ -122,11 +122,11 @@ while :; do
   if [ "$total" -gt "$seen" ]; then
     sed -n "$((seen + 1)),${total}p" "$log" | while IFS= read -r line; do
       case "$line" in
-        *OPENLANE_FAIL_NEXT_NOW*) copy_flag debug-fail-next ;;
-        *OPENLANE_DEAD_NEXT_NOW*) copy_flag debug-dead-next ;;
-        *OPENLANE_KILL_TUNNEL_NOW*) sleep 2; kill_tunnel ;;
+        *QUIETROUTE_FAIL_NEXT_NOW*) copy_flag debug-fail-next ;;
+        *QUIETROUTE_DEAD_NEXT_NOW*) copy_flag debug-dead-next ;;
+        *QUIETROUTE_KILL_TUNNEL_NOW*) sleep 2; kill_tunnel ;;
       esac
-      if [[ "$line" =~ Test\ Case\ .*(passed|failed|skipped)|error:|Openlane\ UI\ test|\*\*\  ]]; then echo "$line"; fi
+      if [[ "$line" =~ Test\ Case\ .*(passed|failed|skipped)|error:|Quietroute\ UI\ test|\*\*\  ]]; then echo "$line"; fi
     done
     seen=$total
     quiet=0

@@ -7,11 +7,11 @@ plugins {
 }
 
 android {
-    namespace = "com.openlane.vpn"
+    namespace = "com.quietroute.vpn"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
 
     defaultConfig {
-        applicationId = "com.openlane.vpn"
+        applicationId = "com.quietroute.vpn"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 2

@@ -1,9 +1,9 @@
-# Openlane VPN
+# Quietroute VPN
 
 A VPN client for Android and iOS, written natively for each:
 
 - **Android** (`androidApp`): Kotlin, Jetpack Compose and Material 3 (dynamic colour, a navigation bar on phones and a rail on tablets).
-- **iOS** (`iosApp`): Swift and SwiftUI (tab bar on iPhone, sidebar on iPad, Liquid Glass on iOS 26). The app logic is a Swift package, `iosApp/OpenlaneKit`, and the screens and tunnel code live in the app target.
+- **iOS** (`iosApp`): Swift and SwiftUI (tab bar on iPhone, sidebar on iPad, Liquid Glass on iOS 26). The app logic is a Swift package, `iosApp/QuietrouteKit`, and the screens and tunnel code live in the app target.
 
 The two apps share no code. They follow the same rules (server list, latency, fallback, DNS, speed test), and each has tests for them.
 
@@ -22,7 +22,7 @@ Market research, server locations and the store listing are in [RESEARCH.md](RES
 - **Speed test** (its own tab): ping and jitter, then download (4 streams, 8 s) and upload (3 streams, 6 s), on a live gauge.
   - Shows what is being tested (VPN and country, DNS only, or no VPN), a verdict (Great, Good, Okay, Slow), the data used, and the last 5 results.
   - When the result is slow in VPN mode, it offers "Other server" and "Use DNS only".
-  - It uses Cloudflare's public speed endpoints (`speed.cloudflare.com/__down` and `/__up`). These are not an official API: Cloudflare refuses some request sizes with HTTP 429, so the test uses round sizes, retries, and still reports a result if one stream gives up. A run uses about 100–200 MB on a fast line. To use your own server, implement `SpeedServer` (`speed/SpeedTest.kt` on Android, `SpeedTest.swift` in OpenlaneKit on iOS).
+  - It uses Cloudflare's public speed endpoints (`speed.cloudflare.com/__down` and `/__up`). These are not an official API: Cloudflare refuses some request sizes with HTTP 429, so the test uses round sizes, retries, and still reports a result if one stream gives up. A run uses about 100–200 MB on a fast line. To use your own server, implement `SpeedServer` (`speed/SpeedTest.kt` on Android, `SpeedTest.swift` in QuietrouteKit on iOS).
 - **Settings:**
   - Auto-connect and kill switch.
   - **Protocol:** Automatic, OpenVPN UDP or OpenVPN TCP. Each VPN Gate server offers one protocol, so choosing UDP or TCP limits Locations, Fastest server and the fallbacks to servers that offer it, and each option shows how many there are. UDP servers can't be timed with a TCP connect, so they have no latency and are tried in list order. WireGuard will return here once there are WireGuard servers.
@@ -37,7 +37,7 @@ Market research, server locations and the store listing are in [RESEARCH.md](RES
 - **Quick controls:** Android has a Quick Settings tile and a home screen widget. iOS has a home screen widget, a Control Center button and a Shortcuts action. Turning on opens the app; the Android tile turns off without opening it.
 - Settings are saved: SharedPreferences on Android, UserDefaults on iOS.
 
-**Android, Full VPN is real.** `OpenVpnEngine` (`androidApp/src/main/kotlin/com/openlane/vpn/vpn/OpenVpnEngine.kt`) runs OpenVPN 2 from [ics-openvpn](https://github.com/schwabe/ics-openvpn) as a `VpnService`, using each VPN Gate server's own OpenVPN config and the DNS chosen in Settings.
+**Android, Full VPN is real.** `OpenVpnEngine` (`androidApp/src/main/kotlin/com/quietroute/vpn/vpn/OpenVpnEngine.kt`) runs OpenVPN 2 from [ics-openvpn](https://github.com/schwabe/ics-openvpn) as a `VpnService`, using each VPN Gate server's own OpenVPN config and the DNS chosen in Settings.
 - The first connect shows Android's "Connection request" dialog, and the key icon appears while connected.
 - Traffic counters are real, and a server that doesn't answer gives up after 30 seconds.
 - The tunnel keeps running if the app's screen is closed; reopening the app picks it up again.
@@ -51,7 +51,7 @@ Market research, server locations and the store listing are in [RESEARCH.md](RES
 - If Android's own Private DNS setting is on with a specific provider, Android uses that provider instead.
 
 **iOS, Full VPN and DNS only are real** (on a device; the simulator can't run VPNs and uses a stand-in tunnel).
-- A Packet Tunnel extension (`iosApp/OpenlaneTunnel`) runs both modes. Full VPN uses TunnelKit's OpenVPN (the eduVPN fork, in `third_party/tunnelkit`), with the same VPN Gate configs as Android. All IPv4 goes through the tunnel; IPv6 is routed in and dropped, because VPN Gate has no IPv6.
+- A Packet Tunnel extension (`iosApp/QuietrouteTunnel`) runs both modes. Full VPN uses TunnelKit's OpenVPN (the eduVPN fork, in `third_party/tunnelkit`), with the same VPN Gate configs as Android. All IPv4 goes through the tunnel; IPv6 is routed in and dropped, because VPN Gate has no IPv6.
 - DNS only works like Android's: a tunnel that carries only DNS, answered over DNS-over-HTTPS for all five providers (iOS's HTTP client speaks HTTP/2, so Quad9 needs no fallback). A custom IP uses plain DNS.
 - `TunnelVpnEngine.swift` (in the app) saves the configuration, starts or stops the tunnel, and turns its status into the app's states. Traffic and lookup counts are shared through the app group `group.com.eynoratech.openlanevpn`.
 - Kill switch: uses iOS's own "include all networks" setting plus an on-demand rule, so iOS blocks everything outside the tunnel and restarts it if it drops. iOS backs off restarting a tunnel that keeps dying, so when the tunnel drops while the app is running, the app shows "Internet blocked" and starts it again itself (after 1, 2, 4… up to 30 s) until it's back or you tap the power button. iOS has no public link to its VPN settings, so the "Always-on VPN" row is Android-only.
@@ -62,12 +62,12 @@ Market research, server locations and the store listing are in [RESEARCH.md](RES
 **Android, the kill switch is real.** With it on:
 - Network changes (Wi-Fi off, switching to mobile data) keep the tunnel in place while OpenVPN reconnects, so nothing leaves outside it.
 - If the VPN itself drops, `KillSwitchService` routes everything into a dead-end tunnel, and the screen shows "Internet blocked" while the app reconnects. It hands back as soon as the VPN is up again (about 5 seconds in testing).
-- The dead-end tunnel holds back exactly the apps the VPN carries, Openlane included (OpenVPN still reconnects, because it protects its own socket). Android only swaps one VPN for another in place, with no gap, when both list the same apps. Before, Openlane was left out of the block, and Android tore the VPN down and set it up again, which let traffic out for about a second.
-- Android also tells the two apart by interface name. When OpenVPN dies, the block can get its freed name (`tun0`); Android then sees no change and never routes into the block, and traffic goes out for the whole drop. The guard notes the tunnel's interface first and, if the block took its name, sets the block up once more so it gets another one (debug builds log this as `OpenlaneGuard`).
+- The dead-end tunnel holds back exactly the apps the VPN carries, Quietroute included (OpenVPN still reconnects, because it protects its own socket). Android only swaps one VPN for another in place, with no gap, when both list the same apps. Before, Quietroute was left out of the block, and Android tore the VPN down and set it up again, which let traffic out for about a second.
+- Android also tells the two apart by interface name. When OpenVPN dies, the block can get its freed name (`tun0`); Android then sees no change and never routes into the block, and traffic goes out for the whole drop. The guard notes the tunnel's interface first and, if the block took its name, sets the block up once more so it gets another one (debug builds log this as `QuietrouteGuard`).
 - Android takes a VPN down as soon as its interface disappears, which a killed OpenVPN caused before the block could go up; on a Redmi 13 (Android 16) traffic then leaked for up to 1.4 seconds. With the kill switch on, OpenVPN's process now hands `:guard` a copy of the tunnel's file descriptor (`TunnelHold`, `TunnelSender`, `HeldTunnel`). The interface outlives OpenVPN, traffic stays in it going nowhere, and the block replaces it in place. `:guard` lets go 2 seconds after the block is up, and at once on disconnect. ics-openvpn stays unmodified: `patchEngine` in `openvpn/build.gradle.kts` adds two calls to a copy of `OpenVPNService.java` at build time, and the build fails if that code changes. Turning the kill switch on while connected takes effect for this from the next connect.
 - The first retry goes to the same server and gives up after 10 seconds. After that, an automatic pick moves to the next fastest server (the dropped one is skipped for the session), because some VPN Gate servers don't answer for a minute or two after an abrupt drop. Each fallback gets 15 seconds, and a server that refuses the login is left at once instead of waiting out the time. A server picked by hand is retried the same way, on that server only.
 - Turning the VPN off while blocked removes the block and stays off.
-- Limit: Android moves its routes from one VPN to the next in a few milliseconds, and an app can't close that gap. In testing on the Redmi 13, 1 of about 160 requests after the kill went out, in one drop out of seventeen (fourteen debug, three release); a later drop, after two hours with the screen off, also let one out. For a leak-proof setup, use the "Always-on VPN" row in Settings, which opens Android's VPN page. Turn on "Always-on VPN" and "Block connections without VPN" for Openlane there.
+- Limit: Android moves its routes from one VPN to the next in a few milliseconds, and an app can't close that gap. In testing on the Redmi 13, 1 of about 160 requests after the kill went out, in one drop out of seventeen (fourteen debug, three release); a later drop, after two hours with the screen off, also let one out. For a leak-proof setup, use the "Always-on VPN" row in Settings, which opens Android's VPN page. Turn on "Always-on VPN" and "Block connections without VPN" for Quietroute there.
 - With the kill switch off, a dropped VPN goes straight out over the normal connection while it reconnects.
 
 **Android, running in the background.** Full VPN, DNS only and the kill switch each run as a foreground VPN service with a notification, so swiping the app away or pressing Back leaves them running.
@@ -84,7 +84,7 @@ Market research, server locations and the store listing are in [RESEARCH.md](RES
   - **App and `:guard` killed, VPN left running:** nothing leaked, but about 3 minutes later Android redelivered an old block request to `:guard`, which cut a healthy VPN for about 16 seconds.
   - **Fresh connect, app and `:guard` killed, then OpenVPN 5 seconds later:** 63 requests leaked over about 6 seconds, until the VPN was back (the known gap above).
 - Android's Always-on VPN with "Block connections without VPN" closes that gap. Tested on the same phone: with `:guard` and the tunnel killed and the app closed, there was no internet until Full VPN came back about 5 seconds later.
-- With those two settings on, Android starts Openlane but doesn't connect it: the phone stays offline until the user connects in the app. Disconnecting also leaves it offline, and DNS only gives no internet at all, because only DNS goes through Openlane and Android blocks the rest. The app then shows "No internet with DNS only" on the Connect screen, with a button to Android's VPN settings (tested on the phone; Android 10 and newer).
+- With those two settings on, Android starts Quietroute but doesn't connect it: the phone stays offline until the user connects in the app. Disconnecting also leaves it offline, and DNS only gives no internet at all, because only DNS goes through Quietroute and Android blocks the rest. The app then shows "No internet with DNS only" on the Connect screen, with a button to Android's VPN settings (tested on the phone; Android 10 and newer).
 - Other checks on the Xiaomi, kill switch on:
   - **Switching server while connected:** blocked for about 5 seconds, then the new server connected and the block lifted.
   - **Split tunneling:** during a block, an excluded app stayed online and everything else was blocked.
@@ -140,11 +140,11 @@ Market research, server locations and the store listing are in [RESEARCH.md](RES
   - Turning the VPN off while blocked and retrying: the block came down at once, the home connection worked, and no retry started in the next 15 seconds.
   - Switching to DNS only while connected took over from the held tunnel: names resolved and other traffic left from the home address. Turning it off left no tunnel.
   - Release build (R8), OpenVPN's process crashed with `am crash`: nothing left in two drops; traffic flowed again about 6 seconds after the first (the second wasn't timed).
-  - Disconnect in Android's own VPN dialog, with the kill switch on: the tunnel goes within half a second and the VPN stays off, also when the dialog is used during a block while the app is retrying. Before, the app took it for a drop and reconnected about 2 seconds later. Android sends no event for it, so the guard reports it: Android refuses its block only when the VPN is no longer ours (`KEY_REVOKED`). (On this phone, the rows and the switch on Android's VPN settings page only open Openlane.)
-  - Opening Openlane three times from those settings keeps one screen (`launchMode="singleTask"`), and Disconnect then stays off. Before, each opening added a copy of the screen with its own VPN engine, and one copy reconnected what another had turned off.
+  - Disconnect in Android's own VPN dialog, with the kill switch on: the tunnel goes within half a second and the VPN stays off, also when the dialog is used during a block while the app is retrying. Before, the app took it for a drop and reconnected about 2 seconds later. Android sends no event for it, so the guard reports it: Android refuses its block only when the VPN is no longer ours (`KEY_REVOKED`). (On this phone, the rows and the switch on Android's VPN settings page only open Quietroute.)
+  - Opening Quietroute three times from those settings keeps one screen (`launchMode="singleTask"`), and Disconnect then stays off. Before, each opening added a copy of the screen with its own VPN engine, and one copy reconnected what another had turned off.
   - After those two fixes, three more drops on Wi-Fi leaked nothing and recovered in about 6 seconds.
   - Both notifications, the Quick Settings tile and the home-screen widget keep one screen, and the tile and widget turn the VPN off (it stays off) and on again.
-  - Another VPN app connecting while Openlane is on with the kill switch: Openlane gives way and doesn't take the VPN back (watched for 24 seconds), and no block is left once the other VPN is off.
+  - Another VPN app connecting while Quietroute is on with the kill switch: Quietroute gives way and doesn't take the VPN back (watched for 24 seconds), and no block is left once the other VPN is off.
   - Wi-Fi off and on, ten switches (app closed, in the background, screen off): nothing left outside the tunnel. There was usually no internet for 2 to 9 seconds per switch; twice the last failed request was at 15 and 28 seconds.
   - Two hours with the screen off (on USB with the battery set as unplugged, deep Doze, forced Doze for 30 minutes, three 5-minute moves to mobile data), one request every 10 seconds: 619 of 643 went through the VPN, none from the home address, 24 got no answer. Five of those were single misses at a network switch. The others were one stretch of about a minute just after a return to Wi-Fi (the tunnel stayed up, cause unknown) and one of about 3 minutes just after Doze was forced, when packets arrived in 30-second bursts and the server kept resetting the connection; it recovered by itself while still in Doze. Open files stayed flat and memory didn't grow. Android removed the app's own process twice as unused; OpenVPN and `:guard` kept their processes the whole time. Not a full overnight run.
   - OpenVPN killed right after those two hours, with the app's process gone: one request left 0.1 seconds after the kill (the limit above), then blocked; the VPN was back about 7 seconds after the kill.
@@ -155,18 +155,18 @@ Market research, server locations and the store listing are in [RESEARCH.md](RES
 
 **Automatic server fallback.** When the fastest server is picked automatically and it refuses the connection (some VPN Gate servers do), the app tries the next two fastest and skips the failed one for the rest of the session. The server card shows the server actually in use ("Connected to Japan"). Tested on the Honor: the fastest server was forced to fail (30-second timeout), the next one refused the login on its own, and the third connected. Reconnecting then went straight to the working one. `FallbackTest` covers the same rules.
 
-**Servers that connect but pass nothing.** Some VPN Gate servers accept the connection and then forward no traffic, so the screen said "Protected" while nothing loaded. After each Full VPN connect the iOS app now tries to load a small page (Cloudflare's or Apple's connectivity check) through the tunnel for up to 15 s. If nothing gets through, an automatic pick is marked failing and the next fastest server connects, at most 3 times per connect. A server you picked yourself stays connected and the Connect screen says "This server isn't passing traffic", with a **Use fastest** button. A brief reconnect of the same server doesn't restart the check. `DeadServerTests` covers the rules. Android does the same (`AppModel.checkTraffic`, `vpn/TrafficCheck.kt`): its check is bound to the VPN network, so it tests the tunnel even when split tunneling leaves Openlane out, and `DeadServerTest` covers it. Debug builds: `adb shell run-as com.openlane.vpn touch files/debug-dead-next` makes the next check report a dead server after 15 seconds.
+**Servers that connect but pass nothing.** Some VPN Gate servers accept the connection and then forward no traffic, so the screen said "Protected" while nothing loaded. After each Full VPN connect the iOS app now tries to load a small page (Cloudflare's or Apple's connectivity check) through the tunnel for up to 15 s. If nothing gets through, an automatic pick is marked failing and the next fastest server connects, at most 3 times per connect. A server you picked yourself stays connected and the Connect screen says "This server isn't passing traffic", with a **Use fastest** button. A brief reconnect of the same server doesn't restart the check. `DeadServerTests` covers the rules. Android does the same (`AppModel.checkTraffic`, `vpn/TrafficCheck.kt`): its check is bound to the VPN network, so it tests the tunnel even when split tunneling leaves Quietroute out, and `DeadServerTest` covers it. Debug builds: `adb shell run-as com.quietroute.vpn touch files/debug-dead-next` makes the next check report a dead server after 15 seconds.
 - Tested on the iPhone 13 the same way: the forced failure ended after about 5 seconds (TunnelKit gives up on an unreachable address sooner than the app's 30-second limit), and the next-fastest server connected.
 - To try it yourself on a debug build, make the next connection go to an address that never answers. Release builds ignore the file.
-  - Android: `adb shell run-as com.openlane.vpn touch files/debug-fail-next`
+  - Android: `adb shell run-as com.quietroute.vpn touch files/debug-fail-next`
   - iPhone: copy an empty file named `debug-fail-next` into the app's Documents folder: `xcrun devicectl device copy to --device <udid> --domain-type appDataContainer --domain-identifier com.eynoratech.openlanevpn --source debug-fail-next --destination Documents/debug-fail-next`
 
-In the iOS simulator, `DemoVpnEngine` (OpenlaneKit) checks the server or resolver answers and goes through the steps, but doesn't change traffic or DNS.
+In the iOS simulator, `DemoVpnEngine` (QuietrouteKit) checks the server or resolver answers and goes through the steps, but doesn't change traffic or DNS.
 
-**Licence:** Openlane VPN is free software, GPL version 2 or later. The Android app is built with ics-openvpn and OpenVPN 2 (GPL v2) and the iOS app with TunnelKit (GPL v3, with an App Store permission). See [NOTICE.md](NOTICE.md) for which version applies to each app and for every bundled library; the licence texts are [LICENSE](LICENSE) (v3) and [LICENSE-GPL-2.0.txt](LICENSE-GPL-2.0.txt). Because of the GPL, the app uses no closed-source libraries (the Play in-app review prompt was removed for this reason; Settings has a "Rate Openlane" link instead).
+**Licence:** Quietroute VPN is free software, GPL version 2 or later. The Android app is built with ics-openvpn and OpenVPN 2 (GPL v2) and the iOS app with TunnelKit (GPL v3, with an App Store permission). See [NOTICE.md](NOTICE.md) for which version applies to each app and for every bundled library; the licence texts are [LICENSE](LICENSE) (v3) and [LICENSE-GPL-2.0.txt](LICENSE-GPL-2.0.txt). Because of the GPL, the app uses no closed-source libraries (the Play in-app review prompt was removed for this reason; Settings has a "Rate Quietroute" link instead).
 
 ## Making it real
-1. **Servers:** run your own WireGuard servers (see RESEARCH.md for which cities). Implement `ServerSource` to load your list: `data/ServerSource.kt` on Android (passed in `OpenlaneViewModel.kt`), `ServerSource.swift` in OpenlaneKit on iOS (passed in `OpenlaneApp.swift`).
+1. **Servers:** run your own WireGuard servers (see RESEARCH.md for which cities). Implement `ServerSource` to load your list: `data/ServerSource.kt` on Android (passed in `QuietrouteViewModel.kt`), `ServerSource.swift` in QuietrouteKit on iOS (passed in `QuietrouteApp.swift`).
 2. **Android:**
    - Full VPN: done with OpenVPN (above). For WireGuard servers, add a second engine with `com.wireguard.android:tunnel`.
    - DNS only: done (above).
@@ -179,14 +179,14 @@ In the iOS simulator, `DemoVpnEngine` (OpenlaneKit) checks the server or resolve
 Clone with the submodules, which bring in the OpenVPN engine and its own submodules:
 
 ```bash
-git clone --recursive git@github.com:rohinmaharjan/OpenlaneVPN.git
+git clone --recursive git@github.com:rohinmaharjan/QuietrouteVPN.git
 # or, in a copy cloned without them:
 git submodule update --init --recursive
 ```
 
-The Android build compiles OpenVPN from source, which needs Android NDK 30.0.14904198, CMake 3.22.1 and SWIG (`brew install swig`). The engine source is `third_party/ics-openvpn`, a submodule of `https://github.com/schwabe/ics-openvpn`. The `openvpn` module builds it as a library and leaves out the parts Openlane doesn't use: the engine's own screens, its API for other apps, and the OpenVPN 3 core.
+The Android build compiles OpenVPN from source, which needs Android NDK 30.0.14904198, CMake 3.22.1 and SWIG (`brew install swig`). The engine source is `third_party/ics-openvpn`, a submodule of `https://github.com/schwabe/ics-openvpn`. The `openvpn` module builds it as a library and leaves out the parts Quietroute doesn't use: the engine's own screens, its API for other apps, and the OpenVPN 3 core.
 
-The iOS build uses `third_party/tunnelkit` as a local Swift package: `https://github.com/eduvpn/tunnelkit` at `bbf6d7d`, kept in this repo rather than as a submodule because of Openlane's changes. Openlane changed three things in it: it pins OpenSSL 3.5.606 (the pinned 3.5.601 download is gone), drops the WireGuard parts, and routes IPv6 into the tunnel when the server has none (`OpenVPNAdapter.swift`, marked "Openlane"). That OpenSSL build has no Intel simulator slice, so build for an Apple-silicon simulator or a device, not "Any iOS Simulator".
+The iOS build uses `third_party/tunnelkit` as a local Swift package: `https://github.com/eduvpn/tunnelkit` at `bbf6d7d`, kept in this repo rather than as a submodule because of Quietroute's changes. Quietroute changed three things in it: it pins OpenSSL 3.5.606 (the pinned 3.5.601 download is gone), drops the WireGuard parts, and routes IPv6 into the tunnel when the server has none (`OpenVPNAdapter.swift`, marked "Quietroute"). That OpenSSL build has no Intel simulator slice, so build for an Apple-silicon simulator or a device, not "Any iOS Simulator".
 
 **Release signing.** `keystore.properties` next to `settings.gradle.kts` (git ignores it and `*.jks`) names the Play upload key. The password can come from the macOS Keychain instead of the file:
 
@@ -206,13 +206,13 @@ The iOS app needs Xcode 26 or later and runs on iOS 18 and later.
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 ./gradlew :androidApp:assembleDebug            # Android APK
 ./gradlew :androidApp:testDebugUnitTest         # Android tests
-(cd iosApp/OpenlaneKit && swift test)           # iOS logic tests
+(cd iosApp/QuietrouteKit && swift test)           # iOS logic tests
 open iosApp/iosApp.xcodeproj                    # iOS: run the iosApp scheme
 ```
 
 ### iOS UI tests on an iPhone
 
-`iosApp/OpenlaneUITests` taps through the app on a real iPhone. The test runner checks the network itself: its traffic and DNS follow the VPN like any app's, and it reads Cloudflare's trace page to see which address and country traffic leaves from.
+`iosApp/QuietrouteUITests` taps through the app on a real iPhone. The test runner checks the network itself: its traffic and DNS follow the VPN like any app's, and it reads Cloudflare's trace page to see which address and country traffic leaves from.
 - **Screens:** onboarding, every tab, the Settings pages and toggles, custom DNS checks, saving, applying and deleting profiles, Locations search and favourites.
 - **Full VPN:** connects, checks the public address changed, disconnects and checks it's back.
 - **Chosen country:** picks a server by hand in another country than the fastest one and checks traffic leaves from that country.
@@ -222,17 +222,17 @@ open iosApp/iosApp.xcodeproj                    # iOS: run the iosApp scheme
 - **Server fallback:** the Mac copies `debug-fail-next` into the app, so the fastest server fails, and the test waits for the next one to connect.
 - **Dead server:** the Mac copies `debug-dead-next` into the app, so the next traffic check reports no traffic, and the test waits for the app to move to another server.
 - **Kill switch:** the Mac kills the Packet Tunnel process while connected. The test sends requests back to back and fails on any that leaves over the phone's own address, then checks the VPN works again.
-- **Speed test:** only with `OPENLANE_SPEED=1`, because it uses 100–200 MB.
+- **Speed test:** only with `QUIETROUTE_SPEED=1`, because it uses 100–200 MB.
 
 ```bash
 iosApp/run-ui-tests.sh                                   # all of them, on the first connected iPhone
 iosApp/run-ui-tests.sh testFullVpnConnectsAndChangesIp   # one test (or several)
-OPENLANE_SPEED=1 iosApp/run-ui-tests.sh                  # include the speed test
+QUIETROUTE_SPEED=1 iosApp/run-ui-tests.sh                  # include the speed test
 ```
 
 The script answers the fallback and kill switch markers the tests print, using `devicectl`, so run those two through it (on their own in Xcode they skip). It saves the full log and an `.xcresult` in `iosApp/build/ui-tests/`.
 
-The iPhone needs to be plugged in (or paired over Wi-Fi), unlocked, trusting this Mac, with Developer Mode on (Settings → Privacy & Security). Set Auto-Lock to Never while the tests run. If the phone has no Openlane VPN configuration yet, the first connect shows iOS's "Add VPN Configurations" prompt: the test taps Allow, but iOS then asks for the passcode, which you enter. In the simulator the VPN tests skip.
+The iPhone needs to be plugged in (or paired over Wi-Fi), unlocked, trusting this Mac, with Developer Mode on (Settings → Privacy & Security). Set Auto-Lock to Never while the tests run. If the phone has no Quietroute VPN configuration yet, the first connect shows iOS's "Add VPN Configurations" prompt: the test taps Allow, but iOS then asks for the passcode, which you enter. In the simulator the VPN tests skip.
 
 Results on the iPhone 13 (Wi-Fi in Nepal):
 - Full VPN, TCP, UDP and fallback connected through Japan; a hand-picked Chile server left from Chile. Fallback connected 18 s after the forced failure.

@@ -1,10 +1,10 @@
 import Foundation
 import NetworkExtension
-import OpenlaneKit
+import QuietrouteKit
 import TunnelKitOpenVPNCore
 import TunnelKitOpenVPNManager
 
-/// The real tunnel: drives the Packet Tunnel extension (OpenlaneTunnel) through NetworkExtension.
+/// The real tunnel: drives the Packet Tunnel extension (QuietrouteTunnel) through NetworkExtension.
 /// Full VPN runs OpenVPN with TunnelKit; DNS only runs the extension's own resolver forwarding.
 @MainActor @Observable
 final class TunnelVpnEngine: VpnEngine {
@@ -105,14 +105,14 @@ final class TunnelVpnEngine: VpnEngine {
             if !servers.isEmpty { builder.dnsServers = servers }
             // Everything goes through the VPN; with no IPv6 from the server, IPv6 is routed in and dropped.
             builder.routingPolicies = [.IPv4, .IPv6]
-            var provider = OpenVPN.ProviderConfiguration("Openlane · \(server.country)", appGroup: Self.appGroup, configuration: builder.build())
+            var provider = OpenVPN.ProviderConfiguration("Quietroute · \(server.country)", appGroup: Self.appGroup, configuration: builder.build())
             provider.masksPrivateData = true
             proto = try provider.asTunnelProtocol(withBundleIdentifier: Self.extensionId, extra: nil)
         } catch {
             emit(.failed("Couldn't read this server's settings. Pick another one."))
             return
         }
-        proto.providerConfiguration?["openlane.mode"] = "vpn"
+        proto.providerConfiguration?["quietroute.mode"] = "vpn"
         // The kill switch: iOS itself sends nothing outside the tunnel, even while it reconnects.
         proto.includeAllNetworks = killSwitch
         proto.excludeLocalNetworks = allowLocalNetwork
@@ -136,10 +136,10 @@ final class TunnelVpnEngine: VpnEngine {
         userStopped = false
         timeout?.cancel()
 
-        var cfg: [String: Any] = ["openlane.mode": "dns", "openlane.dns.id": dns.id,
-                                  "openlane.dns.primary": primary, "openlane.dns.encrypted": dns.id != "custom"]
-        if let secondary = dns.secondary { cfg["openlane.dns.secondary"] = secondary }
-        cfg["openlane.dns.blocked"] = blockedDomains.sorted()
+        var cfg: [String: Any] = ["quietroute.mode": "dns", "quietroute.dns.id": dns.id,
+                                  "quietroute.dns.primary": primary, "quietroute.dns.encrypted": dns.id != "custom"]
+        if let secondary = dns.secondary { cfg["quietroute.dns.secondary"] = secondary }
+        cfg["quietroute.dns.blocked"] = blockedDomains.sorted()
 
         // Already on in DNS only: tell the running tunnel to switch resolver without dropping.
         if switching, case let .connected(_, since, _, _) = state, let m = manager,
@@ -166,7 +166,7 @@ final class TunnelVpnEngine: VpnEngine {
         save(proto)
     }
 
-    /// Debug builds only (launch argument `-openlane-stop-vpn`, used by run-ui-tests.sh): turns the
+    /// Debug builds only (launch argument `-quietroute-stop-vpn`, used by run-ui-tests.sh): turns the
     /// VPN and its on-demand rule off whatever state the app thinks it's in, so a phone left offline by
     /// a failed test (kill switch holding traffic) gets its internet back without anyone touching it.
     func forceStop() {
@@ -267,10 +267,10 @@ final class TunnelVpnEngine: VpnEngine {
     /// The app opened while the tunnel was already running: work out which mode it's in.
     private func resume() {
         guard let cfg = (manager?.protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration else { return }
-        dnsMode = (cfg["openlane.mode"] as? String) == "dns"
-        if dnsMode, let id = cfg["openlane.dns.id"] as? String {
+        dnsMode = (cfg["quietroute.mode"] as? String) == "dns"
+        if dnsMode, let id = cfg["quietroute.dns.id"] as? String {
             currentDns = DnsChoice.known.first { $0.id == id }
-                ?? (cfg["openlane.dns.primary"] as? String).map(DnsChoice.custom) ?? currentDns
+                ?? (cfg["quietroute.dns.primary"] as? String).map(DnsChoice.custom) ?? currentDns
         }
     }
 
@@ -282,7 +282,7 @@ final class TunnelVpnEngine: VpnEngine {
         case "tlsInitialization", "tlsServerVerification", "tlsHandshake", "encryptionInitialization":
             return "Couldn't set up encryption with this server. Pick another one."
         case "serverCompression", "lzo":
-            return "This server uses settings Openlane doesn't support. Pick another one."
+            return "This server uses settings Quietroute doesn't support. Pick another one."
         default:
             return "\(current?.country ?? "The") server didn't answer. Try another one."
         }
@@ -292,7 +292,7 @@ final class TunnelVpnEngine: VpnEngine {
         counter?.cancel()
         counter = Task {
             while !Task.isCancelled {
-                let key = dnsMode ? "Openlane.DnsCount" : "OpenVPN.DataCount"
+                let key = dnsMode ? "Quietroute.DnsCount" : "OpenVPN.DataCount"
                 let counts = (defaults?.array(forKey: key) as? [NSNumber])?.map(\.int64Value) ?? []
                 traffic = Traffic(
                     downBytes: counts.count >= 2 ? counts[0] : 0,
@@ -378,7 +378,7 @@ final class TunnelVpnEngine: VpnEngine {
             do {
                 let m = try await self.update { m in
                     m.protocolConfiguration = proto
-                    m.localizedDescription = "Openlane"
+                    m.localizedDescription = "Quietroute"
                     m.isEnabled = true
                     self.applyOnDemand(to: m)
                     return true
@@ -391,7 +391,7 @@ final class TunnelVpnEngine: VpnEngine {
                 self.stopTunnel()
                 let denied = error.domain == NEVPNErrorDomain && error.code == NEVPNError.configurationReadWriteFailed.rawValue
                 self.emit(.failed(denied
-                    ? "Openlane needs permission to add a VPN configuration."
+                    ? "Quietroute needs permission to add a VPN configuration."
                     : "Couldn't save the VPN settings: \(error.localizedDescription)"))
             }
         }
@@ -400,7 +400,7 @@ final class TunnelVpnEngine: VpnEngine {
     private func startOrRestart(_ m: NETunnelProviderManager) {
         let start: (NETunnelProviderManager) -> Void = { [weak self] m in
             guard let self else { return }
-            for key in ["OpenVPN.LastError", "OpenVPN.DataCount", "Openlane.DnsCount"] { defaults?.removeObject(forKey: key) }
+            for key in ["OpenVPN.LastError", "OpenVPN.DataCount", "Quietroute.DnsCount"] { defaults?.removeObject(forKey: key) }
             do {
                 try m.connection.startVPNTunnel()
             } catch {

@@ -1,4 +1,4 @@
-rootProject.name = "OpenlaneVPN"
+rootProject.name = "QuietrouteVPN"
 
 pluginManagement {
     repositories {

@@ -2,7 +2,7 @@
 
 Copyright (C) 2026 Rohin Maharjan
 
-Openlane VPN is free software: you can redistribute it and/or modify it under the terms of the
+Quietroute VPN is free software: you can redistribute it and/or modify it under the terms of the
 GNU General Public License as published by the Free Software Foundation, either version 2 of
 the License, or (at your option) any later version.
 
@@ -11,11 +11,11 @@ without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR
 the GNU General Public License for more details. Version 3 is in [LICENSE](LICENSE) and
 version 2 in [LICENSE-GPL-2.0.txt](LICENSE-GPL-2.0.txt).
 
-The source code is at https://github.com/rohinmaharjan/OpenlaneVPN.
+The source code is at https://github.com/rohinmaharjan/QuietrouteVPN.
 
 ## Which version applies to each app
 
-Openlane's own code (everything outside `third_party/`) is "GPL version 2 or later", so it can
+Quietroute's own code (everything outside `third_party/`) is "GPL version 2 or later", so it can
 be combined with both engines:
 
 - **Android** builds in OpenVPN 2 through ics-openvpn. OpenVPN 2 is GPL version 2 only, so the
@@ -25,7 +25,7 @@ be combined with both engines:
 
 ## Additional permission for the Apple App Store
 
-For Openlane's own code, the same additional permission TunnelKit grants (wording from
+For Quietroute's own code, the same additional permission TunnelKit grants (wording from
 libsignal-protocol-c):
 
 > Additional Permissions For Submission to Apple App Store: Provided that you are otherwise in
@@ -55,5 +55,5 @@ Each keeps its own licence; see the files named.
 `openvpn/build.gradle.kts` changes ics-openvpn at build time (two calls added to a copy of
 `OpenVPNService.java`, see `patchEngine`); the change is part of this source.
 
-"OpenVPN" is a trademark of OpenVPN Inc. Openlane VPN is not affiliated with OpenVPN Inc,
+"OpenVPN" is a trademark of OpenVPN Inc. Quietroute VPN is not affiliated with OpenVPN Inc,
 the ics-openvpn project or VPN Gate.

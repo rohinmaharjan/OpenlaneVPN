@@ -1,4 +1,4 @@
-import OpenlaneKit
+import QuietrouteKit
 import SwiftUI
 
 enum Phase { case off, busy, on, failed }
@@ -67,7 +67,7 @@ struct ConnectView: View {
                 .animation(.snappy, value: model.mode)
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("Openlane")
+            .navigationTitle("Quietroute")
             .navigationBarTitleDisplayMode(.inline)
             .sensoryFeedback(.impact(weight: .medium), trigger: taps)
             .sensoryFeedback(trigger: phase) { _, new in

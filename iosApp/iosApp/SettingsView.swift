@@ -1,4 +1,4 @@
-import OpenlaneKit
+import QuietrouteKit
 import SwiftUI
 
 struct SettingsView: View {
@@ -128,10 +128,10 @@ struct SettingsView: View {
                     Button { model.replayOnboarding() } label: {
                         Label("Show welcome screens", systemImage: "play.circle")
                     }
-                    Link(destination: URL(string: "https://rohinmaharjan.com.np/openlane/privacy.html")!) {
+                    Link(destination: URL(string: "https://rohinmaharjan.com.np/quietroute/privacy.html")!) {
                         Label("Privacy policy", systemImage: "hand.raised")
                     }
-                    Link(destination: URL(string: "https://github.com/rohinmaharjan/OpenlaneVPN")!) {
+                    Link(destination: URL(string: "https://github.com/rohinmaharjan/QuietrouteVPN")!) {
                         Label {
                             VStack(alignment: .leading) {
                                 Text("Source code")

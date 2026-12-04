@@ -24,4 +24,4 @@ claim is still true (servers, "no ads", kill switch) and never add "no-logs",
 "unlimited" or "free" until they are.
 
 The privacy policy and landing page live on the personal website
-(`personal-website/data/privacy/openlane.toml` and `data/apps/openlane.toml`).
+(`personal-website/data/privacy/quietroute.toml` and `data/apps/quietroute.toml`).

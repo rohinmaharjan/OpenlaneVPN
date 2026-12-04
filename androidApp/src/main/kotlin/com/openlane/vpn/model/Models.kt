@@ -28,17 +28,12 @@ data class SplitTunnel(val mode: SplitMode = SplitMode.Off, val apps: Set<String
     }
 
     /**
-     * The kill switch's dead-end tunnel: it holds back only the apps that use the VPN.
-     * Openlane always stays outside it so OpenVPN can reconnect.
+     * The kill switch's dead-end tunnel holds back exactly the apps the VPN carries. Android only
+     * hands the VPN network from the tunnel to the block (and back) without a gap when both list
+     * the same apps; with different lists it tears the network down first, and traffic leaks for
+     * about a second. OpenVPN still reconnects while blocked: it protects its own socket.
      */
-    fun killSwitchRouting(ownPackage: String): AppRouting {
-        val onlyApps = apps - ownPackage
-        return when {
-            isActive && mode == SplitMode.Only && onlyApps.isNotEmpty() -> AppRouting(onlyApps, listedAreExcluded = false)
-            isActive && mode == SplitMode.Exclude -> AppRouting(apps + ownPackage, listedAreExcluded = true)
-            else -> AppRouting(setOf(ownPackage), listedAreExcluded = true)
-        }
-    }
+    fun killSwitchRouting(ownPackage: String): AppRouting = tunnelRouting(ownPackage)
 }
 
 data class Server(

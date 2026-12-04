@@ -10,6 +10,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
+import android.os.ParcelFileDescriptor
 import android.os.RemoteException
 
 /**
@@ -19,17 +20,24 @@ import android.os.RemoteException
 private const val MSG_HELLO = 1
 private const val MSG_STATE = 2
 private const val MSG_STOP = 3
+private const val MSG_TUNNEL = 4
+private const val KEY_TUNNEL = "tunnel"
 
 internal const val ACTION_GUARD_LINK = "com.openlane.vpn.GUARD_LINK"
 
 /** The service's end. Sends [snapshot] to every connected app, on connect and on each [publish]. */
-internal class GuardHost(private val snapshot: () -> Bundle, private val onStop: () -> Unit) {
+internal class GuardHost(
+    private val snapshot: () -> Bundle,
+    private val onTunnel: (ParcelFileDescriptor) -> Unit = { runCatching { it.close() } },
+    private val onStop: () -> Unit,
+) {
     private val clients = mutableListOf<Messenger>()
     private val messenger = Messenger(
         Handler(Looper.getMainLooper()) { message ->
             when (message.what) {
                 MSG_HELLO -> message.replyTo?.let { client -> clients += client; send(client) }
                 MSG_STOP -> onStop()
+                MSG_TUNNEL -> tunnelIn(message.data)?.let(onTunnel)
             }
             true
         },
@@ -99,3 +107,11 @@ internal class GuardLink(
         return runCatching { messenger.send(Message.obtain(null, MSG_STOP)) }.isSuccess
     }
 }
+
+/** The OpenVPN process's end: gives the kill switch a copy of the tunnel to keep open. */
+internal fun Messenger.sendTunnel(tunnel: ParcelFileDescriptor): Boolean = runCatching {
+    send(Message.obtain(null, MSG_TUNNEL).apply { data = Bundle().apply { putParcelable(KEY_TUNNEL, tunnel) } })
+}.isSuccess
+
+@Suppress("DEPRECATION") // the typed getParcelable needs Android 13
+private fun tunnelIn(data: Bundle): ParcelFileDescriptor? = data.getParcelable(KEY_TUNNEL)

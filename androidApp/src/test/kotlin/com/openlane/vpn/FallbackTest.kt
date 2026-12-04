@@ -190,19 +190,23 @@ class FallbackTest {
     }
 
     @Test
-    fun splitRoutingKeepsOpenlaneAbleToReconnect() {
+    fun killSwitchBlocksTheSameAppsAsTheTunnel() {
+        // Android hands the VPN over without a gap only when both list the same apps.
         val me = "com.openlane.vpn"
         val off = SplitTunnel()
         assertEquals(AppRouting(emptySet(), true), off.tunnelRouting(me))
-        assertEquals(AppRouting(setOf(me), true), off.killSwitchRouting(me))
+        assertEquals(off.tunnelRouting(me), off.killSwitchRouting(me))
 
         val exclude = SplitTunnel(SplitMode.Exclude, setOf("a"))
         assertEquals(AppRouting(setOf("a"), true), exclude.tunnelRouting(me))
-        assertEquals(AppRouting(setOf("a", me), true), exclude.killSwitchRouting(me))
+        assertEquals(exclude.tunnelRouting(me), exclude.killSwitchRouting(me))
 
         val only = SplitTunnel(SplitMode.Only, setOf("a"))
         assertEquals(AppRouting(setOf("a", me), false), only.tunnelRouting(me))
-        assertEquals(AppRouting(setOf("a"), false), only.killSwitchRouting(me))
+        assertEquals(only.tunnelRouting(me), only.killSwitchRouting(me))
+
+        val excludeSelf = SplitTunnel(SplitMode.Exclude, setOf(me, "a"))
+        assertEquals(AppRouting(setOf("a"), true), excludeSelf.killSwitchRouting(me))
     }
 
     @Test
@@ -211,7 +215,7 @@ class FallbackTest {
         for (mode in SplitMode.entries) {
             val split = SplitTunnel(mode)
             assertEquals(AppRouting(emptySet(), true), split.tunnelRouting(me))
-            assertEquals(AppRouting(setOf(me), true), split.killSwitchRouting(me))
+            assertEquals(AppRouting(emptySet(), true), split.killSwitchRouting(me))
         }
     }
 

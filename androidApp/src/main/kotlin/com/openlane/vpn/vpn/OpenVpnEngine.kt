@@ -215,9 +215,8 @@ class OpenVpnEngine(
         watchIsUp = data?.getBoolean(KillSwitchService.KEY_WATCHING) == true
         trace("guard ${if (data == null) "gone" else "state"} wasWatching=$wasWatching")
         when {
-            // Another VPN app took over; stop blocking rather than fight it.
-            data?.getBoolean(KillSwitchService.KEY_REVOKED) == true ->
-                if (blocking && _state.value is VpnState.Blocked) { unblock(); _state.value = VpnState.Disconnected }
+            // The user turned the VPN off in Android, or another VPN app took over; don't fight it.
+            data?.getBoolean(KillSwitchService.KEY_REVOKED) == true -> onRevoked()
             // The block survived the app being killed. Reconnecting or turning off clears it.
             blockIsUp -> if (!blocking && _state.value !is VpnState.Connected && _state.value !is VpnState.Connecting) {
                 blocking = true
@@ -230,6 +229,17 @@ class OpenVpnEngine(
             // A new connection may already be starting; that one wasn't stopped.
             data != null && wasWatching && !watchIsUp && killSwitch && !starting -> userStopped = true
         }
+    }
+
+    /** Android hands out no "turned off" event, so the guard reports it when its block is refused. */
+    private fun onRevoked() {
+        if (inDnsOnly || !endsOnRevoke(_state.value, blocking)) return
+        timeout?.cancel()
+        userStopped = true
+        if (blocking) unblock()
+        ProfileManager.setConnectedVpnProfileDisconnected(context)
+        try { service?.stopVPN(false) } catch (_: Exception) {}
+        _state.value = VpnState.Disconnected
     }
 
     private fun stopDns() {
@@ -573,3 +583,12 @@ class OpenVpnEngine(
 /** DNS only reports whether Android blocks everything outside the VPN; only a connected state shows it. */
 internal fun withLockdown(state: VpnState, lockdown: Boolean): VpnState =
     if (state is VpnState.Connected && state.lockdown != lockdown) state.copy(lockdown = lockdown) else state
+
+/**
+ * Whether losing the VPN slot means the VPN is off. A connection the user is just starting, with no block
+ * behind it, is newer than the report and goes on.
+ */
+internal fun endsOnRevoke(state: VpnState, blocking: Boolean): Boolean = when (state) {
+    is VpnState.Connected, is VpnState.Blocked -> true
+    else -> blocking
+}

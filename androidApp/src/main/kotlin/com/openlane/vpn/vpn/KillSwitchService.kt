@@ -4,12 +4,16 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.content.pm.ApplicationInfo
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.util.Log
 import com.openlane.vpn.model.AppRouting
 import de.blinkt.openvpn.core.ConnectionStatus
 import de.blinkt.openvpn.core.IServiceStatus
@@ -18,14 +22,19 @@ import de.blinkt.openvpn.core.LogItem
 import de.blinkt.openvpn.core.OpenVPNService
 import de.blinkt.openvpn.core.OpenVPNStatusService
 import java.io.FileInputStream
+import java.net.NetworkInterface
 
 /**
  * The kill switch: a VPN that routes all traffic into a dead end. While it's up, apps can't reach
- * the internet outside the VPN. Openlane itself is left out so OpenVPN can reconnect, and so are
- * apps split tunneling keeps off the VPN. It runs in the `:guard` process, so the block holds if
+ * the internet outside the VPN. It holds back the same apps the tunnel carries, so Android hands the
+ * VPN between them without a gap (see `SplitTunnel.killSwitchRouting`); OpenVPN still reconnects
+ * because it protects its own socket. It runs in the `:guard` process, so the block holds if
  * the app dies, and ends by itself when the real tunnel takes over the VPN.
  *
- * While the tunnel is up it also watches OpenVPN, so it can raise the block with the app closed.
+ * While the tunnel is up it also watches OpenVPN, so it can raise the block with the app closed, and
+ * keeps a copy of the tunnel's file descriptor. Android takes a VPN down once its interface disappears,
+ * so without the copy apps were on the plain connection from OpenVPN's death until the block was up. With
+ * it, their traffic stays in a tunnel nobody reads, and the block replaces that one in place.
  */
 class KillSwitchService : VpnService() {
     companion object {
@@ -35,9 +44,11 @@ class KillSwitchService : VpnService() {
         private const val EXTRA_APPS = "apps"
         private const val EXTRA_EXCLUDED = "excluded"
         private const val NOTIFICATION_ID = 7102
+        /** Long enough for Android to have moved its routes off an interface before it disappears. */
+        private const val RELEASE_DELAY_MS = 2_000L
         const val KEY_BLOCKING = "blocking"
         const val KEY_WATCHING = "watching"
-        /** Another VPN app took the VPN slot. */
+        /** The VPN is no longer ours: the user turned it off in Android, or another VPN app took over. */
         const val KEY_REVOKED = "revoked"
 
         fun block(context: Context, routing: AppRouting) = send(context, ACTION_BLOCK, routing)
@@ -79,7 +90,12 @@ class KillSwitchService : VpnService() {
                 putBoolean(KEY_REVOKED, revoked)
             }
         },
+        onTunnel = { hold(it) },
         onStop = { stopAll() },
+    )
+    private val heldTunnel = HeldTunnel<ParcelFileDescriptor>(
+        close = { runCatching { it.close() } },
+        later = { release -> main.postDelayed(release, RELEASE_DELAY_MS) },
     )
 
     private val statusCallback = object : IStatusCallbacks.Stub() {
@@ -121,7 +137,7 @@ class KillSwitchService : VpnService() {
     override fun onUnbind(intent: Intent?): Boolean {
         if (intent?.action != SERVICE_INTERFACE) return false
         close()
-        if (!watching) stopSelf()
+        if (!watching) { heldTunnel.release(); stopSelf() }
         return true
     }
 
@@ -129,14 +145,17 @@ class KillSwitchService : VpnService() {
         lastStartId = startId
         when (intent?.action) {
             ACTION_BLOCK -> {
+                val before = apps to listedAreExcluded
                 readRouting(intent)
-                open(apps, listedAreExcluded)
-                if (!blocking) return START_NOT_STICKY
+                // The guard usually raised the block already; setting it up again swaps the interface for nothing.
+                if (!blocking || before != (apps to listedAreExcluded)) open(apps, listedAreExcluded)
+                if (!blocking) { if (revoked) giveUp(); return START_NOT_STICKY }
                 updateNotification()
                 return START_REDELIVER_INTENT
             }
             ACTION_WATCH -> {
                 readRouting(intent)
+                revoked = false
                 if (!watching) { watching = true; bindStatus() }
                 close()
             }
@@ -160,14 +179,25 @@ class KillSwitchService : VpnService() {
         }
     }
 
+    private fun hold(copy: ParcelFileDescriptor) {
+        trace("holding the tunnel")
+        heldTunnel.hold(copy)
+    }
+
     private fun raiseBlock() {
-        open(apps, listedAreExcluded)
-        if (!blocking) {
-            // Android refused: the user turned the VPN off in Settings, or another VPN app took over.
-            stopWatching()
-            stopSelf(lastStartId)
-        }
+        // The app may have raised it a moment earlier; setting it up again swaps the interface for nothing.
+        if (!blocking) open(apps, listedAreExcluded)
+        if (!blocking) giveUp()
         updateNotification()
+    }
+
+    /** The block can't go up. The app hears whether the VPN was taken from us, and then doesn't reconnect. */
+    private fun giveUp() {
+        heldTunnel.release()
+        stopWatching()
+        host.publish()
+        updateNotification()
+        stopSelf(lastStartId)
     }
 
     private fun bindStatus() {
@@ -187,6 +217,7 @@ class KillSwitchService : VpnService() {
     private fun stopAll() {
         // The block goes first: the app must never hear "blocking" from a service that is stopping.
         close()
+        heldTunnel.release()
         stopWatching()
         updateNotification()
         stopSelf()
@@ -201,20 +232,25 @@ class KillSwitchService : VpnService() {
     }
 
     private fun open(apps: List<String>, listedAreExcluded: Boolean) {
-        val fd = try {
-            val builder = Builder()
-                .setSession("Openlane kill switch")
-                .addAddress("10.111.223.1", 32)
-                .addAddress("fd00:6f6c:6b73::1", 128)
-                .addRoute("0.0.0.0", 0)
-                .addRoute("::", 0)
-                .setBlocking(true)
-            // One app that was just uninstalled must not stop the block from going up.
-            for (app in apps) runCatching {
-                if (listedAreExcluded) builder.addDisallowedApplication(app) else builder.addAllowedApplication(app)
+        // Android takes the VPN over in place, and it tells interfaces apart by name. When OpenVPN has
+        // just died, the kernel can give its freed name (say tun0) to the block; Android then sees no
+        // change, never routes into the new interface, and traffic falls back to Wi-Fi while blocked.
+        // So note the tunnel's interface first, and if the block took its name, set it up once more:
+        // with the first block still holding that name, the second gets another one.
+        val previous = ownVpnInterface()?.let { it to interfaceIndex(it) }
+        var first = establishBlock(apps, listedAreExcluded) ?: return
+        if (previous != null) {
+            val now = interfaceIndex(previous.first)
+            trace("block up: tunnel was ${previous.first} #${previous.second}, that name is now #$now")
+            if (now != null && now != previous.second) {
+                trace("block took the tunnel's interface name, setting it up again")
+                establishBlock(apps, listedAreExcluded)?.let { second ->
+                    try { first.close() } catch (_: Exception) {}
+                    first = second
+                }
             }
-            builder.establish()
-        } catch (e: Exception) { null } ?: return
+        }
+        val fd = first
         // The new block is up before an old one closes, so there is no gap.
         val oldTun = tun
         val oldDrain = drain
@@ -230,8 +266,43 @@ class KillSwitchService : VpnService() {
         }, "openlane-killswitch").apply { start() }
         oldDrain?.interrupt()
         try { oldTun?.close() } catch (_: Exception) {}
+        // The block carries the traffic now, so the dead tunnel can go.
+        heldTunnel.releaseLater()
         host.publish()
     }
+
+    private fun establishBlock(apps: List<String>, listedAreExcluded: Boolean): ParcelFileDescriptor? = try {
+        val builder = Builder()
+            .setSession("Openlane kill switch")
+            .addAddress("10.111.223.1", 32)
+            .addAddress("fd00:6f6c:6b73::1", 128)
+            .addRoute("0.0.0.0", 0)
+            .addRoute("::", 0)
+            .setBlocking(true)
+        // One app that was just uninstalled must not stop the block from going up.
+        for (app in apps) runCatching {
+            if (listedAreExcluded) builder.addDisallowedApplication(app) else builder.addAllowedApplication(app)
+        }
+        // Android returns null, rather than failing, only when the VPN is no longer ours.
+        builder.establish().also { revoked = it == null }
+    } catch (e: Exception) { null }
+
+    /** The interface of Openlane's VPN as Android still records it (the tunnel's, until the block replaces it). */
+    @Suppress("DEPRECATION") // allNetworks: there is no callback-free replacement
+    private fun ownVpnInterface(): String? = runCatching {
+        val cm = getSystemService(ConnectivityManager::class.java)
+        cm.allNetworks
+            .firstOrNull { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
+            ?.let { cm.getLinkProperties(it)?.interfaceName }
+    }.getOrNull()
+
+    /** Null when no interface has that name (a dead tunnel's is gone). */
+    private fun interfaceIndex(name: String): Int? = runCatching { NetworkInterface.getByName(name)?.index }.getOrNull()
+
+    private val debugLog by lazy { applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 }
+
+    /** Debug builds only. */
+    private fun trace(what: String) { if (debugLog) Log.d("OpenlaneGuard", what) }
 
     private fun close() {
         blocking = false
@@ -248,7 +319,7 @@ class KillSwitchService : VpnService() {
         super.onRevoke()
     }
 
-    override fun onDestroy() { close(); stopWatching(); super.onDestroy() }
+    override fun onDestroy() { close(); heldTunnel.shut(); stopWatching(); super.onDestroy() }
 }
 
 /** Tells the end of a running tunnel from the leftover "not connected" of a starting OpenVPN. */
@@ -259,4 +330,41 @@ internal class TunnelWatch {
 
     /** True the first time a running tunnel is reported gone. */
     fun ended(): Boolean = live.also { live = false }
+}
+
+/**
+ * The one tunnel being kept open. Letting go must never be forgotten: the VPN, and with it the block on
+ * the internet, stays until every copy is closed. Used on the main thread only.
+ */
+internal class HeldTunnel<T : Any>(private val close: (T) -> Unit, private val later: (() -> Unit) -> Unit) {
+    private var held: T? = null
+    private val pending = mutableListOf<T>()
+    private var shut = false
+
+    /** Keeps [tunnel] in place of the last one, which stays a moment longer while Android switches over. */
+    fun hold(tunnel: T) {
+        if (shut) { close(tunnel); return }
+        releaseLater()
+        held = tunnel
+    }
+
+    fun release() {
+        held?.let(close)
+        held = null
+        pending.forEach(close)
+        pending.clear()
+    }
+
+    fun releaseLater() {
+        val old = held ?: return
+        held = null
+        pending += old
+        later { if (pending.remove(old)) close(old) }
+    }
+
+    /** The service is going away: let go of everything, and of anything still on its way here. */
+    fun shut() {
+        shut = true
+        release()
+    }
 }

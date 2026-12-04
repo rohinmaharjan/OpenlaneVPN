@@ -20,8 +20,8 @@ Hotspots in cafés, hotels and airports are shared with strangers. With Openlane
 HIDE YOUR IP ADDRESS
 Websites and apps see the VPN server's IP address instead of yours.
 
-NO ACCOUNT, NO ADS
-No sign-up, no email, no advertising and no analytics in the app.
+FREE, NO ACCOUNT, NO ADS
+Free to use, with no sign-up, no email, no advertising and no analytics in the app.
 
 PRIVACY
 Openlane VPN currently connects through the volunteer-run VPN Gate network. Read exactly what the app connects to and why: https://rohinmaharjan.com.np/openlane/privacy.html

@@ -1,1 +1,1 @@
-Openlane VPN: Fast & Private
+Openlane: Fast VPN & Proxy

@@ -24,8 +24,8 @@ Hotspots in cafés, hotels and airports are shared with strangers. With Openlane
 HIDE YOUR IP ADDRESS
 Websites and apps see the VPN server's IP address instead of yours.
 
-NO ACCOUNT, NO ADS
-No sign-up, no email, no advertising and no analytics in the app. Your settings and speed test results stay on your phone.
+FREE, NO ACCOUNT, NO ADS
+Free to use, with no sign-up, no email, no advertising and no analytics in the app. Your settings and speed test results stay on your phone.
 
 ABOUT THE SERVERS
 Openlane VPN connects through VPN Gate, a public network of servers run by volunteers for an academic project of the University of Tsukuba, Japan. Openlane does not run these servers. The server you use can see your IP address and which sites your apps connect to, but not the content of secure (HTTPS) pages. Speeds vary from server to server; the live ping and the speed test help you find a good one.

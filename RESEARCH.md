@@ -66,17 +66,17 @@ Backups: **Calmway VPN**, **Quietroute VPN**.
 ## 6. Store listing
 
 **App Store**
-- Name (30 characters): `Openlane VPN: Fast & Private`
+- Name (30 characters): `Openlane: Fast VPN & Proxy` (26). Same as the Play title: "fast vpn" and "vpn proxy" are phrases people search, and the brand alone is searched by no one yet.
 - Subtitle (30): `Secure Wi-Fi, one-tap connect`
 - Keywords (100, no spaces after commas, and no words already in the name or subtitle, which Apple indexes too):
-  `proxy,dns,changer,speed,test,hide,ip,security,hotspot,kill,switch,travel,streaming,usa,uk,japan` (95 characters)
+  `free,dns,changer,speed,test,hide,ip,security,hotspot,kill,switch,travel,streaming,usa,uk,japan` (94 characters)
   - Apple combines words across the name, subtitle and keyword field, so `speed`+`test` also matches "vpn speed test", `dns`+`changer` matches "dns changer", and `japan` matches "vpn japan".
-  - Left out: `vpn`, `fast`, `private` (already in the name), `wifi`, `secure` (in the subtitle), `shield` (Hotspot Shield is a competitor's brand), `wireguard` (the app uses OpenVPN today), and `free` (only once it's true).
+  - Left out: `vpn`, `fast`, `proxy` (already in the name), `wifi`, `secure` (in the subtitle), `private` (searched less than the rest, and the list is full), `shield` (Hotspot Shield is a competitor's brand) and `wireguard` (the app uses OpenVPN today). `free` is in because the app is free: no payments, no ads.
 - Privacy policy: https://rohinmaharjan.com.np/openlane/privacy.html, landing page: https://rohinmaharjan.com.np/openlane/
 - Promotional text: `Private browsing in one tap. Pick from servers worldwide and see each one's latency before you connect.`
 
 **Google Play**
-- Title (30): `Openlane VPN - Fast & Private`
+- Title (30): `Openlane: Fast VPN & Proxy` (26). Play's metadata rules ban "free", "best", "#1" and "top" in titles, and repeating keywords, so "free" goes in the description only.
 - Short description (80): `Fast, private VPN with kill switch, DNS changer and speed test for public Wi-Fi.`
 - Google Play has no keyword field: it reads the title, short description and long description, so the long description should naturally repeat "VPN", "proxy", "DNS changer", "speed test", "hide IP" and "kill switch".
 

@@ -1,5 +1,6 @@
 package com.quietroute.vpn.ui
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -50,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,11 +64,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quietroute.vpn.AppModel
+import com.quietroute.vpn.ads.AdCard
+import com.quietroute.vpn.ads.Ads
 import com.quietroute.vpn.model.ConnectMode
 import com.quietroute.vpn.model.DnsChoice
 import com.quietroute.vpn.model.Protection
 import com.quietroute.vpn.vpn.VpnState
 import kotlinx.coroutines.delay
+import kotlin.time.Duration
 
 private enum class Phase { Off, Busy, On, Failed }
 
@@ -90,6 +95,17 @@ fun ConnectScreen(model: AppModel, openLocations: () -> Unit, openDns: () -> Uni
             seconds = s.since.elapsedNow().inWholeSeconds
             delay(1000)
         } else seconds = 0
+    }
+
+    // The ads build may show a full-screen ad after the user turns the VPN off with this button (see AdRules).
+    val activity = LocalActivity.current
+    var userSession by remember { mutableStateOf<Duration?>(null) }
+    LaunchedEffect(state) {
+        val session = userSession
+        if (state == VpnState.Disconnected && session != null) {
+            userSession = null
+            activity?.let { Ads.afterUserDisconnect(it, session) }
+        } else if (state is VpnState.Connecting) userSession = null
     }
 
     Scaffold(
@@ -156,7 +172,10 @@ fun ConnectScreen(model: AppModel, openLocations: () -> Unit, openDns: () -> Uni
                 )
 
                 Spacer(Modifier.height(28.dp))
-                PowerButton(phase, enabled = model.canConnect, loading = model.loading) { model.toggleConnection() }
+                PowerButton(phase, enabled = model.canConnect, loading = model.loading) {
+                    userSession = (state as? VpnState.Connected)?.since?.elapsedNow()
+                    model.toggleConnection()
+                }
                 Spacer(Modifier.height(28.dp))
 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -172,6 +191,7 @@ fun ConnectScreen(model: AppModel, openLocations: () -> Unit, openDns: () -> Uni
                 }
                 Spacer(Modifier.height(12.dp))
                 if (dnsMode) DnsCard(model, openDns) else ServerCard(model, state, openLocations)
+                AdCard(Modifier.padding(top = 12.dp))
                 Spacer(Modifier.height(24.dp))
                 NavigationBarSpacer()
             }

@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import com.quietroute.vpn.ads.Ads
 
 const val PRIVACY_POLICY_URL = "https://rohinmaharjan.com.np/quietroute/privacy.html"
 const val SOURCE_CODE_URL = "https://github.com/rohinmaharjan/QuietrouteVPN"
@@ -51,9 +52,7 @@ private val points = listOf(
     Point(Icons.Rounded.Dns, "DNS only sends just lookups",
         "In DNS only mode, only your apps' DNS lookups go through the VPN, to the DNS provider you choose. " +
             "The rest of your traffic is not routed through the VPN."),
-    Point(Icons.Rounded.VisibilityOff, "We don't collect your data",
-        "Quietroute doesn't send your traffic, browsing or personal data to us, and has no ads or tracking. " +
-            "Your settings and speed test results stay on this phone."),
+    Point(Icons.Rounded.VisibilityOff, Ads.DATA_TITLE, Ads.DATA_TEXT),
 )
 
 /**

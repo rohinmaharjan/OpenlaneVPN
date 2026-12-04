@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- play-services-ads strips this permission from apps (tools:node="remove"), but the OpenVPN engine
+         schedules a persisted keep-alive job, which Android refuses without it: the VPN process crashes
+         on connect. The app's own manifest wins over libraries, so it is put back here. -->
+    <uses-permission
+        android:name="android.permission.RECEIVE_BOOT_COMPLETED"
+        tools:node="replace" />
+
+    <application>
+        <!-- The AdMob app ID, from ads.properties (Google's test ID without it). -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="${admobAppId}" />
+    </application>
+</manifest>

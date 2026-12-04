@@ -1,5 +1,6 @@
 package com.quietroute.vpn.ui
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,12 +18,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.quietroute.vpn.AppModel
+import com.quietroute.vpn.ads.Ads
 
 private enum class Tab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector) {
     Connect("Connect", Icons.Outlined.Shield, Icons.Rounded.Shield),
@@ -54,6 +57,9 @@ fun QuietrouteRoot(model: AppModel) {
 @Composable
 private fun Tabs(model: AppModel) {
     var tab by rememberSaveable { mutableStateOf(Tab.Connect) }
+    // Ads (in the ads build) start only here, after the welcome screens and the VPN notice.
+    val activity = LocalActivity.current
+    LaunchedEffect(Unit) { activity?.let(Ads::start) }
     NavigationSuiteScaffold(
         navigationSuiteItems = {
             for (t in Tab.entries) {

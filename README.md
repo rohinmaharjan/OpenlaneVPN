@@ -196,16 +196,19 @@ keyAlias=upload
 keychainService=android-upload-key
 ```
 
-(or `storePassword=…` / `keyPassword=…` in place of `keychainService`). Without that file, `./gradlew :androidApp:bundleRelease` makes an unsigned bundle, which Play won't take. The launcher icon is an adaptive icon (`res/mipmap-anydpi-v26`, source `androidApp/icon-source.svg`); the 512 px store icon is `fastlane/metadata/android/en-US/images/icon.png`.
+(or `storePassword=…` / `keyPassword=…` in place of `keychainService`). Without that file, `./gradlew :androidApp:bundlePlainRelease` makes an unsigned bundle, which Play won't take. The launcher icon is an adaptive icon (`res/mipmap-anydpi-v26`, source `androidApp/icon-source.svg`); the 512 px store icon is `fastlane/metadata/android/en-US/images/icon.png`.
 
-The debug APK is about 45 MB. Release builds are shrunk with R8 (`androidApp/proguard-rules.pro`). The app depends on Fragment 1.8.9 directly, because Play review brings in Fragment 1.1.0, which the release lint check rejects.
+The debug APK is about 45 MB. Release builds are shrunk with R8 (`androidApp/proguard-rules.pro`).
+
+**Two builds: `plain` and `ads`.** `plain` has no ads and only GPL-compatible libraries; it is the one published today. `ads` adds Google AdMob and Google's consent form (`androidApp/src/ads`), which are closed source, so **it must not be distributed until ics-openvpn's author grants a licence that allows it** (see NOTICE.md). Its ads are kept calm: one native ad card under the server card on the Connect screen, and a full-screen ad only after the user turns the VPN off with the power button, never on their first two disconnects, never after a session under a minute, and at most once every four hours (`ads/AdRules.kt`). Nothing before the VPN notice is accepted, and users in the EEA, UK and Switzerland are asked for consent first (Settings → Privacy choices changes it). The AdMob IDs go in `ads.properties` next to `settings.gradle.kts` (`appId`, `nativeUnit`, `interstitialUnit`); without it, ads builds use Google's test IDs and `bundleAdsRelease` refuses to build. AdMob's library removes `RECEIVE_BOOT_COMPLETED`, which the engine needs (the VPN process crashes on connect without it), so `src/ads/AndroidManifest.xml` puts it back.
 
 The iOS app needs Xcode 26 or later and runs on iOS 18 and later.
 
 ```bash
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
-./gradlew :androidApp:assembleDebug            # Android APK
-./gradlew :androidApp:testDebugUnitTest         # Android tests
+./gradlew :androidApp:assemblePlainDebug       # Android APK, no ads
+./gradlew :androidApp:assembleAdsDebug         # Android APK with test ads
+./gradlew :androidApp:testPlainDebugUnitTest    # Android tests
 (cd iosApp/QuietrouteKit && swift test)           # iOS logic tests
 open iosApp/iosApp.xcodeproj                    # iOS: run the iosApp scheme
 ```

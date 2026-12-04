@@ -1,5 +1,7 @@
 package com.quietroute.vpn.ui
 
+import androidx.activity.compose.LocalActivity
+import com.quietroute.vpn.ads.Ads
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
@@ -24,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CallSplit
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.AutoMode
 import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.BookmarkBorder
@@ -178,6 +181,11 @@ fun SettingsScreen(model: AppModel) {
                 NavItem(Icons.Rounded.PlayCircleOutline, "Show welcome screens", null) { model.replayOnboarding() }
                 val uri = LocalUriHandler.current
                 NavItem(Icons.Rounded.Policy, "Privacy policy", null) { uri.openUri(PRIVACY_POLICY_URL) }
+                // Ads build, in the EEA/UK: the ad consent can be changed at any time.
+                if (Ads.privacyOptionsRequired) {
+                    val activity = LocalActivity.current
+                    NavItem(Icons.Rounded.Tune, "Privacy choices", "Ad consent") { activity?.let(Ads::showPrivacyOptions) }
+                }
                 // The Play app if it's there, the web page if not.
                 NavItem(Icons.Rounded.StarRate, "Rate Quietroute", "On Google Play") {
                     runCatching { uri.openUri("market://details?id=$PLAY_ID") }

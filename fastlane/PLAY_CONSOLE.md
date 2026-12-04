@@ -149,7 +149,7 @@ Android only reveals the Wi-Fi name to apps with location access.
 
 ## 5. Release
 
-- Upload `androidApp/build/outputs/bundle/release/androidApp-release.aab` (version 2.0, code 2,
+- Upload `androidApp/build/outputs/bundle/plainRelease/androidApp-plain-release.aab` (version 2.0, code 2,
   signed with the upload key) and let Google create the app signing key (Play App Signing).
 - Release name: `2.0`
 - Release notes (en-US): `First release: one-tap VPN, kill switch, split tunneling, DNS changer, DNS-only mode and a built-in speed test.`
@@ -159,6 +159,27 @@ Android only reveals the Wi-Fi name to apps with location access.
 test with at least 12 testers who stay opted in for 14 days in a row before it can apply for
 production. Create the Closed testing track, add the testers' Google accounts (an email list or a
 Google Group), share the opt-in link, and upload the same bundle there.
+
+## When the ads build ships
+
+Only after ics-openvpn's author has granted a licence for it (see NOTICE.md), and in the same update:
+
+- **Ads:** Yes, my app contains ads.
+- **Advertising ID:** Yes, for Advertising or marketing (AdMob). The ads build's manifest has `AD_ID`.
+- **Data safety:** declare what the Google Mobile Ads SDK collects, from Google's own guide
+  (https://developers.google.com/admob/android/privacy/play-data-disclosure): at least *Device or other
+  IDs* (advertising ID), *App activity → App interactions*, *App info and performance* (diagnostics and
+  crash logs) and *Approximate location* (from the IP address), collected and shared with Google for
+  Advertising or marketing, Analytics and Fraud prevention, encrypted in transit; not optional.
+  Check that guide against the SDK version you ship.
+- **VPN declaration:** keep "No" to redirecting or manipulating other apps' traffic for money; ads
+  are only shown in Quietroute's own screens.
+- **Target audience:** stays 18 and over (AdMob's families rules don't apply).
+- **Store text and privacy policy:** remove "no ads" from `full_description.txt`, `description.txt`,
+  RESEARCH.md and the privacy policy, and add an ads section to the policy (AdMob, the advertising ID,
+  consent in the EEA/UK, a link to Google's policy). The in-app VPN notice already changes by build.
+- **AdMob account:** create the app in AdMob, put its IDs in `ads.properties`, set up the consent
+  message (Privacy & messaging → GDPR), and add an `app-ads.txt` on rohinmaharjan.com.np.
 
 ## Sources
 - [VpnService policy and declaration](https://support.google.com/googleplay/android-developer/answer/12564964)

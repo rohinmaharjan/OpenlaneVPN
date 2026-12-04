@@ -19,6 +19,27 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
+    }
+    // Two builds of the same app. "plain" has no ads and only GPL-compatible libraries; it is the one
+    // published today. "ads" adds Google AdMob and Google's consent form (both closed source). It must
+    // not be distributed until ics-openvpn's author has granted a licence that allows it (see NOTICE.md).
+    // The AdMob IDs come from ads.properties (appId, nativeUnit, interstitialUnit); without it, ads
+    // builds use Google's test IDs and a release ads build refuses to build.
+    val adIds = rootProject.file("ads.properties").takeIf { it.exists() }
+        ?.let { f -> Properties().apply { f.inputStream().use { load(it) } } }
+    flavorDimensions += "ads"
+    productFlavors {
+        create("plain") {
+            dimension = "ads"
+            isDefault = true
+        }
+        create("ads") {
+            dimension = "ads"
+            manifestPlaceholders["admobAppId"] = adIds?.getProperty("appId") ?: "ca-app-pub-3940256099942544~3347511713"
+            buildConfigField("String", "AD_NATIVE", "\"${adIds?.getProperty("nativeUnit") ?: "ca-app-pub-3940256099942544/2247696110"}\"")
+            buildConfigField("String", "AD_INTERSTITIAL", "\"${adIds?.getProperty("interstitialUnit") ?: "ca-app-pub-3940256099942544/1033173712"}\"")
+        }
     }
     // The Play upload key. keystore.properties (next to settings.gradle.kts, never committed) names the key:
     // storeFile and keyAlias, plus either keychainService (the password is read from the macOS Keychain)
@@ -69,6 +90,12 @@ android {
     }
 }
 
+// Google's test ad IDs must never reach a store build.
+tasks.matching { it.name == "preAdsReleaseBuild" }.configureEach {
+    val hasIds = rootProject.file("ads.properties").exists()
+    doFirst { if (!hasIds) throw GradleException("Release ads build needs ads.properties with your AdMob appId, nativeUnit and interstitialUnit.") }
+}
+
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
 dependencies {
@@ -78,6 +105,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.kotlinx.coroutines.android)
+    "adsImplementation"(libs.play.services.ads)
+    "adsImplementation"(libs.ump)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)

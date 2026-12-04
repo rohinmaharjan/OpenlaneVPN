@@ -52,6 +52,14 @@ Each keeps its own licence; see the files named.
 | AndroidX, Jetpack Compose, Material components | Android | Apache 2.0 | Google Maven |
 | Kotlin standard library, kotlinx.coroutines | Android | Apache 2.0 | Maven Central |
 
+## The ads build
+
+The `ads` build (`androidApp/src/ads`) adds the Google Mobile Ads SDK and Google's User Messaging
+Platform, which are closed source. ics-openvpn's licence allows linking it only with OpenSSL and
+Apache 2.0 libraries, so the `ads` build is **not** distributed under this licence and must not be
+distributed at all until its author grants permission. Everything published so far is the `plain`
+build, which contains neither library.
+
 `openvpn/build.gradle.kts` changes ics-openvpn at build time (two calls added to a copy of
 `OpenVPNService.java`, see `patchEngine`); the change is part of this source.
 

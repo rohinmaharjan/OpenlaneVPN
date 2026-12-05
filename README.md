@@ -7,7 +7,15 @@ A VPN client for Android and iOS, written natively for each:
 
 The two apps share no code. They follow the same rules (server list, latency, fallback, DNS, speed test), and each has tests for them.
 
-Market research, server locations and the store listing are in [RESEARCH.md](RESEARCH.md). App screenshots are in `screenshots/`.
+Market research, server locations and the store listing are in [RESEARCH.md](RESEARCH.md).
+
+## Screenshots
+
+iPhone (iOS), from the App Store set:
+
+<p><img src="fastlane/screenshots/en-US/iPhone69-1-connected.png" width="160" alt="Connected"> <img src="fastlane/screenshots/en-US/iPhone69-2-locations.png" width="160" alt="Locations"> <img src="fastlane/screenshots/en-US/iPhone69-3-dns-only.png" width="160" alt="DNS only"> <img src="fastlane/screenshots/en-US/iPhone69-4-settings.png" width="160" alt="Settings"> <img src="fastlane/screenshots/en-US/iPhone69-5-welcome.png" width="160" alt="Welcome"> <img src="fastlane/screenshots/en-US/iPhone69-6-connected-dark.png" width="160" alt="Connected, dark mode"></p>
+
+The App Store sets (6.9-inch iPhone and 13-inch iPad) are in `fastlane/screenshots/en-US/`; `fastlane/take-ios-screenshots.sh` takes them again. Older shots, including the speed test and Android, are in `screenshots/`.
 
 ## What works now
 - **Onboarding:** three screens, with Skip.

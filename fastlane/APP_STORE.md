@@ -131,8 +131,8 @@ and six from a 13-inch iPad (2064 × 2752, `iPad13-*`), the sizes App Store Conn
 makes the smaller sizes from these. Upload each set in order: connected, locations, DNS only,
 settings, welcome, connected in dark mode. To take them again (after a design change), run
 `fastlane/take-ios-screenshots.sh`: it makes both simulators, runs `testStoreScreenshots` on the
-simulator's stand-in tunnel (the server list is real) and writes the files there. The older
-1206 × 2622 shots in `../screenshots/` are for the README.
+simulator's stand-in tunnel (the server list is real) and writes the files there. The README shows the iPhone set;
+the older 1206 × 2622 shots in `../screenshots/` also cover the speed test and Android.
 
 ## 6. App Privacy
 

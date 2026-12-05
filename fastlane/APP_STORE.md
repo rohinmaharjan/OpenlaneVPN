@@ -17,6 +17,37 @@ Facts the answers rest on (from the project):
 - App icon: `iosApp/iosApp/Assets.xcassets/AppIcon.appiconset/AppIcon.png`, one 1024 × 1024 image
   with no transparency, drawn from `../androidApp/icon-source.svg` (same shield, same blue).
 
+## Status (December 2026)
+
+**Done in the project:** bundle IDs and app group under `com.quietroute.vpn`, privacy manifests
+(section 3), `ITSAppUsesNonExemptEncryption` (section 9), the app icon, the iPad Connect layout
+(portrait and landscape), and the 6.9-inch iPhone and 13-inch iPad screenshots (section 5). A
+Release build for a device succeeds (unsigned).
+
+**Left, in order:**
+
+- [ ] 1. Register the company through CAMIS, then its PAN, ward registration and bank account
+  ([PLAY_CONSOLE.md](PLAY_CONSOLE.md) section 0).
+- [ ] 2. D-U-N-S number for the company (the same number serves Apple and Google Play).
+- [ ] 3. A company website on the company's own domain (Apple's organization enrollment asks
+  for one).
+- [ ] 4. Privacy policy names the company, not "Rohin Maharjan", ideally on that domain. If its
+  address changes, update `metadata/en-US/*_url.txt` and section 5.
+- [ ] 5. Apple Developer Program as an organization, US$99 a year; Apple phones to verify
+  (section 1).
+- [ ] 6. In Xcode, pick the company team for iosApp, QuietrouteTunnel and QuietrouteWidget
+  (section 2).
+- [ ] 7. Test on a real iPhone: `iosApp/run-ui-tests.sh` (real connection, IP change, kill switch,
+  auto-connect, reboot). Not run since the rename; needs the team from step 6.
+- [ ] 8. App Store Connect: app record, listing, App Privacy "Data Not Collected", age rating,
+  countries (sections 4–8).
+- [ ] 9. Archive, upload, answer export compliance; add `ITSEncryptionExportComplianceCode` once
+  Apple gives it (sections 9–10).
+- [ ] 10. Review notes, "Manually release this version", submit (section 10).
+
+Steps 1–5 also unblock the Google Play organization account, so one round of company paperwork
+serves both stores.
+
 ---
 
 ## 1. Apple Developer Program as an organization

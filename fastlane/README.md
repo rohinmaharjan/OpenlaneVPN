@@ -6,7 +6,8 @@ fastlane or paste each file into App Store Connect / Play Console by hand.
 
 What to answer in each store's forms, and the account steps before that, are in
 [PLAY_CONSOLE.md](PLAY_CONSOLE.md) (Google Play) and [APP_STORE.md](APP_STORE.md) (App Store).
-Both stores only take VPN apps from organization accounts.
+Both stores only take VPN apps from organization accounts; registering the company is in
+[COMPANY_NEPAL.md](COMPANY_NEPAL.md).
 
 | Store field | File | Limit |
 |---|---|---|

@@ -32,7 +32,8 @@ The change is one-way: an organization account can't go back to personal. Only t
 owner can make it.
 
 1. **Register the company** as a **private limited company** with the Office of the Company
-   Registrar (CAMIS), then its PAN, ward registration and bank account. Not a sole
+   Registrar (CAMIS), then its PAN, ward registration and bank account (step by step in
+   [COMPANY_NEPAL.md](COMPANY_NEPAL.md)). Not a sole
    proprietorship: Apple doesn't accept one as an organization (see [APP_STORE.md](APP_STORE.md)),
    and one company serves both stores. Keep the certificates for verification.
 2. **Get a D-U-N-S number** from Dun & Bradstreet (free; use the link in Google's Play Console

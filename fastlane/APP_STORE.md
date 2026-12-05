@@ -27,7 +27,7 @@ Release build for a device succeeds (unsigned).
 **Left, in order:**
 
 - [ ] 1. Register the company through CAMIS, then its PAN, ward registration and bank account
-  ([PLAY_CONSOLE.md](PLAY_CONSOLE.md) section 0).
+  ([COMPANY_NEPAL.md](COMPANY_NEPAL.md)).
 - [ ] 2. D-U-N-S number for the company (the same number serves Apple and Google Play).
 - [ ] 3. A company website on the company's own domain (Apple's organization enrollment asks
   for one).

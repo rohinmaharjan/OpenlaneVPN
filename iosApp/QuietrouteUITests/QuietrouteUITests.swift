@@ -167,6 +167,7 @@ final class QuietrouteUITests: XCTestCase {
             throw XCTSkip("Run with take-ios-screenshots.sh")
         }
         func shot(_ name: String, settle stat: String? = nil) {
+            dismissReviewIfShown() // the "Enjoying Quietroute?" prompt can come up after a connect
             sleep(1) // let animations settle
             if let stat {
                 // The traffic figures roll to a new value every second: shoot just after one lands.
@@ -237,6 +238,7 @@ final class QuietrouteUITests: XCTestCase {
         shot("6-connected-dark", settle: "Download")
         // The shots are taken; turning off is tidy-up, so a missed tap is tapped again, not failed.
         for _ in 0..<3 where !waitForStatusQuietly("Not protected", timeout: 0) {
+            dismissReviewIfShown()
             if power.label == "Disconnect" { power.tap() }
             _ = waitForStatusQuietly("Not protected", timeout: 10)
         }

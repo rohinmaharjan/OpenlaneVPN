@@ -3,7 +3,8 @@
 # (1320 × 2868 and 2064 × 2752) and puts them in fastlane/screenshots/en-US, where
 # `fastlane deliver` looks. The simulator uses a stand-in tunnel, so "Protected" shows
 # without a real VPN; the server list is real (VPN Gate).
-#   fastlane/take-ios-screenshots.sh
+#   fastlane/take-ios-screenshots.sh            both sets
+#   fastlane/take-ios-screenshots.sh iPad13     one set (iPhone69 or iPad13)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
@@ -19,12 +20,22 @@ device() { # name, type → udid (created once, reused)
   echo "$id"
 }
 
+ONLY="${1:-}" # iPhone69 or iPad13 to take just one set
 for entry in "iPhone69|Quietroute 6.9|com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro-Max" \
              "iPad13|Quietroute iPad 13|com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M5-12GB"; do
   IFS='|' read -r prefix name type <<<"$entry"
+  [ -z "$ONLY" ] || [ "$ONLY" = "$prefix" ] || continue
   udid=$(device "$name" "$type")
   xcrun simctl boot "$udid" 2>/dev/null || true
   xcrun simctl bootstatus "$udid" >/dev/null
+  if [ "$prefix" = iPad13 ]; then
+    # Full Screen Apps (Settings → Multitasking & Gestures), so there are no window controls.
+    if [ "$(xcrun simctl spawn "$udid" defaults read com.apple.springboard SBChamoisWindowingEnabled 2>/dev/null)" != 0 ]; then
+      xcrun simctl spawn "$udid" defaults write com.apple.springboard SBChamoisWindowingEnabled -bool false
+      xcrun simctl spawn "$udid" defaults write com.apple.springboard SBMedusaMultitaskingEnabled -bool false
+      xcrun simctl shutdown "$udid"; xcrun simctl boot "$udid"; xcrun simctl bootstatus "$udid" >/dev/null
+    fi
+  fi
   xcrun simctl status_bar "$udid" override --time 9:41 --batteryState discharging --batteryLevel 100 \
     --wifiBars 3 --cellularBars 4 --dataNetwork wifi
   mkdir -p "$TMP/$prefix"

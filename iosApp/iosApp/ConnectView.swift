@@ -7,6 +7,11 @@ struct ConnectView: View {
     @Environment(AppModel.self) private var model
     @Binding var tab: AppTab
     @State private var taps = 0
+    @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.verticalSizeClass) private var heightClass
+
+    /// A full-size iPad window: bigger controls, centred in the height, so the screen isn't half empty.
+    private var large: Bool { widthClass == .regular && heightClass == .regular }
 
     private var state: VpnState { model.engine.state }
     private var dnsMode: Bool { model.mode == .dnsOnly }
@@ -22,49 +27,51 @@ struct ConnectView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 24) {
-                    Picker("Mode", selection: Binding(get: { model.mode }, set: { model.updateMode($0) })) {
-                        ForEach(ConnectMode.allCases) { Text($0.label).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
+            GeometryReader { screen in
+                ScrollView {
+                    VStack(spacing: large ? 36 : 24) {
+                        Picker("Mode", selection: Binding(get: { model.mode }, set: { model.updateMode($0) })) {
+                            ForEach(ConnectMode.allCases) { Text($0.label).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
 
-                    if !dnsMode && model.vpnLooksSlow && phase == .off {
-                        slowHint.transition(.move(edge: .top).combined(with: .opacity))
-                    }
-                    if !dnsMode && model.connectedButNoTraffic && phase == .on {
-                        noTrafficHint.transition(.move(edge: .top).combined(with: .opacity))
-                    }
+                        if !dnsMode && model.vpnLooksSlow && phase == .off {
+                            slowHint.transition(.move(edge: .top).combined(with: .opacity))
+                        }
+                        if !dnsMode && model.connectedButNoTraffic && phase == .on {
+                            noTrafficHint.transition(.move(edge: .top).combined(with: .opacity))
+                        }
 
-                    VStack(spacing: 6) {
-                        Text(title)
-                            .font(.title.bold())
-                            .foregroundStyle(titleColor)
-                            .contentTransition(.interpolate)
-                            .accessibilityIdentifier("connect.status")
-                        subtitle
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .accessibilityIdentifier("connect.detail")
-                    }
-                    .animation(.default, value: phase)
+                        VStack(spacing: 6) {
+                            Text(title)
+                                .font(large ? .largeTitle.bold() : .title.bold())
+                                .foregroundStyle(titleColor)
+                                .contentTransition(.interpolate)
+                                .accessibilityIdentifier("connect.status")
+                            subtitle
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .accessibilityIdentifier("connect.detail")
+                        }
+                        .animation(.default, value: phase)
 
-                    PowerButton(phase: phase, enabled: model.canConnect) {
-                        taps += 1
-                        model.toggleConnection()
-                    }
-                    .padding(.vertical, 8)
+                        PowerButton(phase: phase, enabled: model.canConnect, size: large ? 220 : 156) {
+                            taps += 1
+                            model.toggleConnection()
+                        }
+                        .padding(.vertical, 8)
 
-                    stats
-                    if dnsMode { dnsCard } else { serverCard }
+                        stats
+                        if dnsMode { dnsCard } else { serverCard }
+                    }
+                    .padding(large ? 32 : 16)
+                    .frame(maxWidth: large ? 680 : 560)
+                    .frame(maxWidth: .infinity, minHeight: large ? screen.size.height : nil)
+                    .animation(.snappy, value: model.vpnLooksSlow)
+                    .animation(.snappy, value: model.connectedButNoTraffic)
+                    .animation(.snappy, value: model.mode)
                 }
-                .padding()
-                .frame(maxWidth: 560)
-                .frame(maxWidth: .infinity)
-                .animation(.snappy, value: model.vpnLooksSlow)
-                .animation(.snappy, value: model.connectedButNoTraffic)
-                .animation(.snappy, value: model.mode)
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Quietroute")
@@ -207,12 +214,15 @@ private struct Stat: View {
     let title: String
     let value: String
     let icon: String
+    @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.verticalSizeClass) private var heightClass
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Label(title, systemImage: icon).font(.caption).foregroundStyle(.secondary)
+            let large = widthClass == .regular && heightClass == .regular
+            Label(title, systemImage: icon).font(large ? .subheadline : .caption).foregroundStyle(.secondary)
             Text(value)
-                .font(.title3.weight(.semibold).monospacedDigit())
+                .font((large ? Font.title : .title3).weight(.semibold).monospacedDigit())
                 .contentTransition(.numericText())
                 .animation(.default, value: value)
                 .accessibilityIdentifier("stat.\(title)")
@@ -225,6 +235,7 @@ private struct Stat: View {
 private struct PowerButton: View {
     let phase: Phase
     let enabled: Bool
+    var size: CGFloat = 156
     let action: () -> Void
 
     private var tint: Color {
@@ -238,14 +249,14 @@ private struct PowerButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "power")
-                .font(.system(size: 60, weight: .semibold))
+                .font(.system(size: size * 0.385, weight: .semibold))
                 .symbolEffect(.pulse, isActive: phase == .busy)
-                .frame(width: 156, height: 156)
+                .frame(width: size, height: size)
                 .modifier(PowerFace(tint: tint))
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
-        .padding(14)
+        .padding(size * 0.09)
         .background { ring }
         .animation(.smooth(duration: 0.45), value: phase)
         .accessibilityLabel(phase == .off || phase == .failed ? "Connect" : "Disconnect")

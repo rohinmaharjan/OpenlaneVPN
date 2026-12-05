@@ -8,7 +8,7 @@
 	</array>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.com.eynoratech.openlanevpn</string>
+		<string>group.com.quietroute.vpn</string>
 	</array>
 </dict>
 </plist>

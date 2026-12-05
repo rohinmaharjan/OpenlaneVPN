@@ -12,6 +12,7 @@ kotlinx-coroutines = "1.10.2"
 junit = "4.13.2"
 play-services-ads = "25.5.0"
 ump = "4.0.0"
+androidx-fragment = "1.8.5"
 
 [libraries]
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity" }
@@ -30,6 +31,7 @@ kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotl
 junit = { module = "junit:junit", version.ref = "junit" }
 play-services-ads = { module = "com.google.android.gms:play-services-ads", version.ref = "play-services-ads" }
 ump = { module = "com.google.android.ump:user-messaging-platform", version.ref = "ump" }
+androidx-fragment = { module = "androidx.fragment:fragment", version.ref = "androidx-fragment" }
 
 [plugins]
 androidApplication = { id = "com.android.application", version.ref = "agp" }

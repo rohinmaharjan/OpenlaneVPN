@@ -8,8 +8,8 @@ import TunnelKitOpenVPNManager
 /// Full VPN runs OpenVPN with TunnelKit; DNS only runs the extension's own resolver forwarding.
 @MainActor @Observable
 final class TunnelVpnEngine: VpnEngine {
-    static let appGroup = "group.com.eynoratech.openlanevpn"
-    static let extensionId = "com.eynoratech.openlanevpn.tunnel"
+    static let appGroup = "group.com.quietroute.vpn"
+    static let extensionId = "com.quietroute.vpn.tunnel"
 
     private(set) var state: VpnState = .disconnected
     private(set) var traffic = Traffic()

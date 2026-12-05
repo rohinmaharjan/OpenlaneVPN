@@ -36,7 +36,7 @@ final class DnsTunnel {
     private var running = true
     private var bytesIn: Int64 = 0, bytesOut: Int64 = 0, lookups: Int64 = 0
     private var timer: DispatchSourceTimer?
-    private let defaults = UserDefaults(suiteName: "group.com.eynoratech.openlanevpn")
+    private let defaults = UserDefaults(suiteName: "group.com.quietroute.vpn")
     private let session: URLSession = {
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = 5
@@ -101,12 +101,12 @@ final class DnsTunnel {
 
     /// Debug builds only: one line per lookup (name, type, outcome) in the app group's
     /// `Library/Caches/dns-debug.log`, kept under 200 KB. Copy it off with `devicectl device copy from
-    /// --domain-type appGroupDataContainer --domain-identifier group.com.eynoratech.openlanevpn`.
+    /// --domain-type appGroupDataContainer --domain-identifier group.com.quietroute.vpn`.
     private func debugLog(_ query: Data, _ outcome: String) {
         #if DEBUG
         let m = [UInt8](query)
         guard let name = DnsFilter.queriedName(query),
-              let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.eynoratech.openlanevpn")
+              let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.quietroute.vpn")
         else { return }
         var i = 12
         while i < m.count, m[i] != 0 { i += Int(m[i]) + 1 }

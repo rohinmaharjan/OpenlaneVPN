@@ -681,7 +681,7 @@ extension OpenVPNAdapter: OpenVPNSessionDelegate {
             ipv6Settings?.excludedRoutes = excludedRoutes
         }
 
-        // Openlane: the server gave no IPv6, but all traffic should go through the VPN.
+        // Quietroute: the server gave no IPv6, but all traffic should go through the VPN.
         // Route IPv6 into the tunnel anyway (it goes nowhere) so it can't leak around it.
         if ipv6Settings == nil && isIPv6Gateway {
             ipv6Settings = NEIPv6Settings(addresses: ["fd00:6f6c:6b73::2"], networkPrefixLengths: [128])

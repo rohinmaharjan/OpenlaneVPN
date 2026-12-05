@@ -107,6 +107,9 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     "adsImplementation"(libs.play.services.ads)
     "adsImplementation"(libs.ump)
+    // play-services-ads brings Fragment 1.1, which breaks registerForActivityResult (the VPN and
+    // notification permission prompts) and fails release lint. Raise it for the ads build.
+    "adsImplementation"(libs.androidx.fragment)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)

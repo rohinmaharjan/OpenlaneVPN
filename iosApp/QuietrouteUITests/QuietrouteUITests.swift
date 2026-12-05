@@ -160,6 +160,101 @@ final class QuietrouteUITests: XCTestCase {
         XCTAssertTrue(fastest.waitForExistence(timeout: 5))
     }
 
+    /// App Store screenshots, on the simulator's stand-in tunnel. Runs only with
+    /// `TEST_RUNNER_QUIETROUTE_SHOTS=<folder>`; see `../fastlane/take-ios-screenshots.sh`.
+    func testStoreScreenshots() async throws {
+        guard let dir = ProcessInfo.processInfo.environment["QUIETROUTE_SHOTS"], !dir.isEmpty else {
+            throw XCTSkip("Run with take-ios-screenshots.sh")
+        }
+        func shot(_ name: String, settle stat: String? = nil) {
+            dismissReviewIfShown() // the "Enjoying Quietroute?" prompt can come up after a connect
+            sleep(1) // let animations settle
+            if let stat {
+                // The traffic figures roll to a new value every second: shoot just after one lands.
+                let before = self.stat(stat)
+                let deadline = Date().addingTimeInterval(3)
+                while self.stat(stat) == before && Date() < deadline { usleep(50_000) }
+                usleep(700_000)
+            }
+            print("[shots] \(name)")
+            let png = XCUIScreen.main.screenshot().pngRepresentation
+            try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+        }
+        setTheme("Light")
+
+        // 1. Connected
+        openTab("Connect")
+        app.buttons["Full VPN"].tap()
+        let power = app.buttons["connect.power"]
+        XCTAssertTrue(power.waitForExistence(timeout: 5))
+        if power.label == "Disconnect" { power.tap(); try waitForStatus("Not protected", timeout: 30) }
+        // Wait for the server list so the card shows a real country.
+        openTab("Locations")
+        let fastest = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Fastest server'")).firstMatch
+        XCTAssertTrue(fastest.waitForExistence(timeout: 60), "The server list didn't load")
+        openTab("Connect")
+        power.tap()
+        try waitForStatus("Protected", timeout: 30)
+        sleep(2)
+        shot("1-connected", settle: "Download")
+
+        // 2. Locations
+        openTab("Locations")
+        XCTAssertTrue(fastest.waitForExistence(timeout: 10))
+        shot("2-locations")
+
+        // 3. DNS only
+        openTab("Connect")
+        power.tap()
+        try waitForStatus("Not protected", timeout: 30)
+        app.buttons["DNS only"].tap()
+        power.tap()
+        try waitForStatus("Secure DNS on", timeout: 30)
+        sleep(2)
+        shot("3-dns-only", settle: "Lookups")
+        power.tap()
+        try waitForStatus("Not protected", timeout: 30)
+        app.buttons["Full VPN"].tap()
+
+        // 4. Settings
+        openTab("Settings")
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        shot("4-settings")
+
+        // 5. Welcome
+        let replay = app.buttons["Show welcome screens"]
+        scrollTo(replay)
+        replay.tap()
+        XCTAssertTrue(app.staticTexts["Private by default"].waitForExistence(timeout: 5))
+        shot("5-welcome")
+        app.buttons["Skip"].tap()
+
+        // 6. Connected, dark
+        setTheme("Dark")
+        openTab("Connect")
+        power.tap()
+        try waitForStatus("Protected", timeout: 30)
+        sleep(2)
+        shot("6-connected-dark", settle: "Download")
+        // The shots are taken; turning off is tidy-up, so a missed tap is tapped again, not failed.
+        for _ in 0..<3 where !waitForStatusQuietly("Not protected", timeout: 0) {
+            dismissReviewIfShown()
+            if power.label == "Disconnect" { power.tap() }
+            _ = waitForStatusQuietly("Not protected", timeout: 10)
+        }
+        setTheme("System")
+        print("[shots] done")
+    }
+
+    private func setTheme(_ theme: String) {
+        openTab("Settings")
+        let button = app.buttons[theme]
+        scrollTo(button)
+        button.tap()
+        app.swipeDown(velocity: .fast)
+        app.swipeDown(velocity: .fast)
+    }
+
     // MARK: VPN (device only)
 
     func testFullVpnConnectsAndChangesIp() async throws {

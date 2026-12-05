@@ -18,6 +18,49 @@ Facts the answers rest on (from the release manifest and code):
 
 ---
 
+## 0. Developer account: must be an organization
+
+Play only accepts apps that use `VpnService` from an **organization** developer account (Play
+Console Requirements: new accounts since 31 August 2024 must be organizations for financial,
+health, government and VPN apps). The first submission, from the personal TKOX account, was
+rejected for this on 5 December 2026 ("Violation of Play Console Requirements", area: Developer
+Account). An appeal won't help.
+
+Plan: **convert TKOX from a personal to an organization account**, so the app, its package
+name, signing key, reviews and history stay where they are and nothing has to be transferred.
+The change is one-way: an organization account can't go back to personal. Only the account
+owner can make it.
+
+1. **Register the company** as a **private limited company** with the Office of the Company
+   Registrar (CAMIS), then its PAN, ward registration and bank account (step by step in
+   [COMPANY_NEPAL.md](COMPANY_NEPAL.md)). Not a sole
+   proprietorship: Apple doesn't accept one as an organization (see [APP_STORE.md](APP_STORE.md)),
+   and one company serves both stores. Keep the certificates for verification.
+2. **Get a D-U-N-S number** from Dun & Bradstreet (free; use the link in Google's Play Console
+   help). It can take up to 30 days. Its legal name and address must match the registration
+   documents exactly.
+3. **Company website** on the company's own domain, and the privacy policy naming the company.
+   Google verifies the website before it lets you change the account type.
+4. **New payments profile of type Organization** for the company, same legal name and address.
+   The existing personal profile can't be changed to an organization; create a new one, get it
+   verified, and link it to the developer account.
+5. **Change account type** in Play Console (owner only), once the website is verified: enter the
+   organization details (type Company/business, the D-U-N-S number, contact phone and email,
+   both verified) and wait for organization verification. Check afterwards that Quietroute is
+   still listed on the account.
+6. **Re-submit.** Check the declarations, update trader status to the company's details, and send
+   the release for review. Organization accounts don't need the 12-tester, 14-day closed test, so
+   production can be applied for straight away; turn managed publishing on before sending the
+   production release (see "Managed publishing" below).
+
+If Play Console never offers "Change account type", fall back to a new organization account
+(play.google.com/console/signup, "An organization", US$25) and transfer the app to it (Help
+Center: "Transfer apps to a different developer account"; it needs the registration transaction
+IDs of both accounts, and the package name, bundles and app signing key move with the app).
+
+Sources: [Convert a personal developer account to an organization account](https://support.google.com/googleplay/android-developer/answer/16260648),
+[Contact information requirements](https://support.google.com/googleplay/android-developer/answer/10840893).
+
 ## 1. Create the app
 
 | Field | Answer |
@@ -37,7 +80,8 @@ Copy from `fastlane/metadata/android/en-US/`: `title.txt`, `short_description.tx
 | Field | Answer |
 |---|---|
 | App category | Tools |
-| Tags | VPN, Security, Network tools (pick the closest ones Play offers) |
+| Tags | Virtual private network (VPN), Privacy & security, Network connectivity, Wi-fi |
+| AI asset declaration | Don't label assets |
 | Email | coderohin@gmail.com (already public in the privacy policy) |
 | Website | https://rohinmaharjan.com.np/quietroute/ |
 | Privacy policy | https://rohinmaharjan.com.np/quietroute/privacy.html |
@@ -127,9 +171,14 @@ chosen resolver.
 | Video | Video A (it shows connecting, the notification, and disconnecting) |
 
 ### Location (`ACCESS_FINE_LOCATION`)
-No declaration form: the app asks for location only in the foreground (no
-`ACCESS_BACKGROUND_LOCATION`). It asks only when the user adds a trusted Wi-Fi network, because
-Android only reveals the Wi-Fi name to apps with location access.
+Play asks for this form once a bundle with `ACCESS_FINE_LOCATION` is on a track (foreground only,
+no `ACCESS_BACKGROUND_LOCATION`). Submitted on 2026-12-05:
+
+| Field | Answer |
+|---|---|
+| User-facing features | **Other** |
+| Other features | `Trusted Wi-Fi: the user can add their current Wi-Fi network as trusted so the VPN stays off on it. Android only reveals the Wi-Fi name (SSID) to apps with location access. The permission is asked only when the user taps to add the current network; location itself is never read, stored or sent.` |
+| Precise location reason | `Android's WifiManager returns the connected Wi-Fi name (SSID) only when the app holds ACCESS_FINE_LOCATION; with ACCESS_COARSE_LOCATION it returns <unknown ssid>, so the trusted Wi-Fi feature can't work. The app never requests or uses the device's location; it only needs the Wi-Fi name, on the device, while the user is in the app. No background location is requested.` |
 
 ## 4. Videos to record (on the phone, screen recording, then upload to YouTube as Unlisted)
 
@@ -158,7 +207,16 @@ Android only reveals the Wi-Fi name to apps with location access.
 **Closed testing first.** A personal developer account made after 13 November 2023 must run a closed
 test with at least 12 testers who stay opted in for 14 days in a row before it can apply for
 production. Create the Closed testing track, add the testers' Google accounts (an email list or a
-Google Group), share the opt-in link, and upload the same bundle there.
+Google Group), share the opt-in link, and upload the same bundle there. This only applies to
+personal accounts, so it drops away once the app is on the organization account (section 0).
+
+**Managed publishing: off during testing, on for production.** Play has one switch for the whole
+app (Publishing overview → Managed publishing), not one per track. It is off now, so the closed
+test goes live as soon as Google approves it and the 14 days start right away. Turn it on before
+sending the production release for review: approved changes then wait under "Changes ready to
+publish" until you click Publish, so you choose the day the app goes live. While it is on, test
+releases wait for Publish too; switch it off for a while if you want test updates to go out by
+themselves.
 
 ## When the ads build ships
 

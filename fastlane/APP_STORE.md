@@ -93,10 +93,13 @@ Guideline 5.4 also wants the listing and privacy policy to say clearly what user
 and how it's used, and the app must never sell or share it. Quietroute collects none: say so in
 both. Don't market it as a way around government blocks or regional restrictions.
 
-**Screenshots.** The ones in `../screenshots/` are 1206 × 2622 (a 6.3-inch iPhone), which App
-Store Connect doesn't take as the main set. Take new ones on a 6.9-inch iPhone simulator
-(1320 × 2868) and, because the app runs on iPad, on a 13-inch iPad simulator (2064 × 2752).
-Up to 10 each; the smaller sizes are made from these.
+**Screenshots.** In `screenshots/en-US/`: six from a 6.9-inch iPhone (1320 × 2868, `iPhone69-*`)
+and six from a 13-inch iPad (2064 × 2752, `iPad13-*`), the sizes App Store Connect asks for; it
+makes the smaller sizes from these. Upload each set in order: connected, locations, DNS only,
+settings, welcome, connected in dark mode. To take them again (after a design change), run
+`fastlane/take-ios-screenshots.sh`: it makes both simulators, runs `testStoreScreenshots` on the
+simulator's stand-in tunnel (the server list is real) and writes the files there. The older
+1206 × 2622 shots in `../screenshots/` are for the README.
 
 ## 6. App Privacy
 

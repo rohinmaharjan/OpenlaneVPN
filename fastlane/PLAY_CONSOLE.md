@@ -24,27 +24,41 @@ Play only accepts apps that use `VpnService` from an **organization** developer 
 Console Requirements: new accounts since 31 August 2024 must be organizations for financial,
 health, government and VPN apps). The first submission, from the personal TKOX account, was
 rejected for this on 5 December 2026 ("Violation of Play Console Requirements", area: Developer
-Account). An appeal won't help, and a personal account can't be turned into an organization one.
+Account). An appeal won't help.
 
-Plan: a new organization account, then transfer the app to it.
+Plan: **convert TKOX from a personal to an organization account**, so the app, its package
+name, signing key, reviews and history stay where they are and nothing has to be transferred.
+The change is one-way: an organization account can't go back to personal. Only the account
+owner can make it.
 
-1. **Register the business.** In Nepal, a sole proprietorship or private limited company (Office
-   of the Company Registrar or the local ward/municipality). Keep the certificate for verification.
+1. **Register the company** as a **private limited company** with the Office of the Company
+   Registrar (CAMIS), then its PAN, ward registration and bank account. Not a sole
+   proprietorship: Apple doesn't accept one as an organization (see [APP_STORE.md](APP_STORE.md)),
+   and one company serves both stores. Keep the certificates for verification.
 2. **Get a D-U-N-S number** from Dun & Bradstreet (free; use the link in Google's Play Console
-   sign-up help). It can take up to 30 days. Its legal name and address must match the
-   registration documents exactly.
-3. **Create a Google payments profile of type Organization** with the same legal name and address.
-   Don't reuse the personal profile.
-4. **Sign up at play.google.com/console/signup as "An organization"**: D-U-N-S number, website,
-   contact phone and email (both verified), US$25 fee, then organization verification with the
-   documents. Use a Google account you'll keep long-term.
-5. **Transfer the app** from TKOX (Help Center: "Transfer apps to a different developer
-   account"). It needs the registration transaction IDs of both accounts (payments history). The
-   package name, uploaded bundles and the app signing key move with the app.
-6. **Re-submit from the new account.** Check the declarations came across, set trader status (a
-   trader, with the business details), turn managed publishing on, and send for review.
-   Organization accounts don't need the 12-tester, 14-day closed test, so production can be
-   applied for straight away.
+   help). It can take up to 30 days. Its legal name and address must match the registration
+   documents exactly.
+3. **Company website** on the company's own domain, and the privacy policy naming the company.
+   Google verifies the website before it lets you change the account type.
+4. **New payments profile of type Organization** for the company, same legal name and address.
+   The existing personal profile can't be changed to an organization; create a new one, get it
+   verified, and link it to the developer account.
+5. **Change account type** in Play Console (owner only), once the website is verified: enter the
+   organization details (type Company/business, the D-U-N-S number, contact phone and email,
+   both verified) and wait for organization verification. Check afterwards that Quietroute is
+   still listed on the account.
+6. **Re-submit.** Check the declarations, update trader status to the company's details, and send
+   the release for review. Organization accounts don't need the 12-tester, 14-day closed test, so
+   production can be applied for straight away; turn managed publishing on before sending the
+   production release (see "Managed publishing" below).
+
+If Play Console never offers "Change account type", fall back to a new organization account
+(play.google.com/console/signup, "An organization", US$25) and transfer the app to it (Help
+Center: "Transfer apps to a different developer account"; it needs the registration transaction
+IDs of both accounts, and the package name, bundles and app signing key move with the app).
+
+Sources: [Convert a personal developer account to an organization account](https://support.google.com/googleplay/android-developer/answer/16260648),
+[Contact information requirements](https://support.google.com/googleplay/android-developer/answer/10840893).
 
 ## 1. Create the app
 

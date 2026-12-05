@@ -45,7 +45,7 @@ Release build for a device succeeds (unsigned).
   Apple gives it (sections 9–10).
 - [ ] 10. Review notes, "Manually release this version", submit (section 10).
 
-Steps 1–5 also unblock the Google Play organization account, so one round of company paperwork
+Steps 1–4 also unblock converting the TKOX Play account to an organization, so one round of company paperwork
 serves both stores.
 
 ---
@@ -56,7 +56,9 @@ App Review Guideline 5.4: apps offering VPN services must use the `NEVPNManager`
 only be offered by developers enrolled as an organization". A personal (individual) membership is
 rejected, as Google Play rejected the personal TKOX account.
 
-Enroll the Quietroute company (see [PLAY_CONSOLE.md](PLAY_CONSOLE.md) section 0 for registering
+If you don't have an Apple Developer membership yet, enroll the company directly; that is quicker
+than asking Apple to convert an individual membership (possible, founder or co-founder only, but
+reported to take a month or more). Enroll the Quietroute company (see [PLAY_CONSOLE.md](PLAY_CONSOLE.md) section 0 for registering
 it and getting its D-U-N-S number; the same number serves both stores):
 
 1. An Apple Account with two-factor authentication, ideally a company address you'll keep.

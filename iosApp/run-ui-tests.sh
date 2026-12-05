@@ -18,7 +18,7 @@
 set -uo pipefail
 cd "$(dirname "$0")"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
-APP_ID=com.eynoratech.openlanevpn
+APP_ID=com.quietroute.vpn
 
 if [ -z "${DEVICE:-}" ]; then
   DEVICE=$(xcrun devicectl list devices 2>/dev/null | awk '/iPhone/ && /available|connected/ && /physical/ {for (i=1;i<=NF;i++) if ($i ~ /^[0-9A-F]{8}-[0-9A-F]{16}$/) print $i}' | head -1)

@@ -18,6 +18,34 @@ Facts the answers rest on (from the release manifest and code):
 
 ---
 
+## 0. Developer account: must be an organization
+
+Play only accepts apps that use `VpnService` from an **organization** developer account (Play
+Console Requirements: new accounts since 31 August 2024 must be organizations for financial,
+health, government and VPN apps). The first submission, from the personal TKOX account, was
+rejected for this on 5 December 2026 ("Violation of Play Console Requirements", area: Developer
+Account). An appeal won't help, and a personal account can't be turned into an organization one.
+
+Plan: a new organization account, then transfer the app to it.
+
+1. **Register the business.** In Nepal, a sole proprietorship or private limited company (Office
+   of the Company Registrar or the local ward/municipality). Keep the certificate for verification.
+2. **Get a D-U-N-S number** from Dun & Bradstreet (free; use the link in Google's Play Console
+   sign-up help). It can take up to 30 days. Its legal name and address must match the
+   registration documents exactly.
+3. **Create a Google payments profile of type Organization** with the same legal name and address.
+   Don't reuse the personal profile.
+4. **Sign up at play.google.com/console/signup as "An organization"**: D-U-N-S number, website,
+   contact phone and email (both verified), US$25 fee, then organization verification with the
+   documents. Use a Google account you'll keep long-term.
+5. **Transfer the app** from TKOX (Help Center: "Transfer apps to a different developer
+   account"). It needs the registration transaction IDs of both accounts (payments history). The
+   package name, uploaded bundles and the app signing key move with the app.
+6. **Re-submit from the new account.** Check the declarations came across, set trader status (a
+   trader, with the business details), turn managed publishing on, and send for review.
+   Organization accounts don't need the 12-tester, 14-day closed test, so production can be
+   applied for straight away.
+
 ## 1. Create the app
 
 | Field | Answer |
@@ -164,7 +192,8 @@ no `ACCESS_BACKGROUND_LOCATION`). Submitted on 2026-12-05:
 **Closed testing first.** A personal developer account made after 13 November 2023 must run a closed
 test with at least 12 testers who stay opted in for 14 days in a row before it can apply for
 production. Create the Closed testing track, add the testers' Google accounts (an email list or a
-Google Group), share the opt-in link, and upload the same bundle there.
+Google Group), share the opt-in link, and upload the same bundle there. This only applies to
+personal accounts, so it drops away once the app is on the organization account (section 0).
 
 **Managed publishing: off during testing, on for production.** Play has one switch for the whole
 app (Publishing overview → Managed publishing), not one per track. It is off now, so the closed

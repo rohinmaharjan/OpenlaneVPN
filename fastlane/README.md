@@ -4,6 +4,10 @@ The App Store and Google Play text, in the folder layout fastlane uses
 (`deliver` for the App Store, `supply` for Google Play). You can upload it with
 fastlane or paste each file into App Store Connect / Play Console by hand.
 
+What to answer in each store's forms, and the account steps before that, are in
+[PLAY_CONSOLE.md](PLAY_CONSOLE.md) (Google Play) and [APP_STORE.md](APP_STORE.md) (App Store).
+Both stores only take VPN apps from organization accounts.
+
 | Store field | File | Limit |
 |---|---|---|
 | App Store name | `metadata/en-US/name.txt` | 30 |

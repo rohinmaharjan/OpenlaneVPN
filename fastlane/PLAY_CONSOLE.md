@@ -37,7 +37,8 @@ Copy from `fastlane/metadata/android/en-US/`: `title.txt`, `short_description.tx
 | Field | Answer |
 |---|---|
 | App category | Tools |
-| Tags | VPN, Security, Network tools (pick the closest ones Play offers) |
+| Tags | Virtual private network (VPN), Privacy & security, Network connectivity, Wi-fi |
+| AI asset declaration | Don't label assets |
 | Email | coderohin@gmail.com (already public in the privacy policy) |
 | Website | https://rohinmaharjan.com.np/quietroute/ |
 | Privacy policy | https://rohinmaharjan.com.np/quietroute/privacy.html |
@@ -127,9 +128,14 @@ chosen resolver.
 | Video | Video A (it shows connecting, the notification, and disconnecting) |
 
 ### Location (`ACCESS_FINE_LOCATION`)
-No declaration form: the app asks for location only in the foreground (no
-`ACCESS_BACKGROUND_LOCATION`). It asks only when the user adds a trusted Wi-Fi network, because
-Android only reveals the Wi-Fi name to apps with location access.
+Play asks for this form once a bundle with `ACCESS_FINE_LOCATION` is on a track (foreground only,
+no `ACCESS_BACKGROUND_LOCATION`). Submitted on 2026-12-05:
+
+| Field | Answer |
+|---|---|
+| User-facing features | **Other** |
+| Other features | `Trusted Wi-Fi: the user can add their current Wi-Fi network as trusted so the VPN stays off on it. Android only reveals the Wi-Fi name (SSID) to apps with location access. The permission is asked only when the user taps to add the current network; location itself is never read, stored or sent.` |
+| Precise location reason | `Android's WifiManager returns the connected Wi-Fi name (SSID) only when the app holds ACCESS_FINE_LOCATION; with ACCESS_COARSE_LOCATION it returns <unknown ssid>, so the trusted Wi-Fi feature can't work. The app never requests or uses the device's location; it only needs the Wi-Fi name, on the device, while the user is in the app. No background location is requested.` |
 
 ## 4. Videos to record (on the phone, screen recording, then upload to YouTube as Unlisted)
 

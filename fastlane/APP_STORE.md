@@ -124,12 +124,13 @@ Russia); nothing to do in advance.
 
 ## 9. Encryption (export compliance)
 
-The app uses encryption beyond Apple's own (OpenVPN with TLS through OpenSSL). When App Store
-Connect asks on the first build: yes, it uses encryption, standard algorithms only, not
-proprietary. Follow Apple's export compliance questions from there; a mass-market VPN app may
-need a yearly self-classification report to the US Bureau of Industry and Security and a
-declaration for France. Then add `ITSAppUsesNonExemptEncryption` to `iosApp/Info.plist` with the
-matching value so later builds don't ask again.
+The app uses encryption beyond Apple's own (OpenVPN with TLS through OpenSSL), so
+`iosApp/Info.plist` has `ITSAppUsesNonExemptEncryption` = `true`. App Store Connect then asks the
+export compliance questions for the build instead of skipping them: standard algorithms only, not
+proprietary. A mass-market VPN app may need a yearly self-classification report to the US Bureau
+of Industry and Security, and distributing in France needs a French encryption declaration
+uploaded to App Store Connect. Once Apple approves the documents it gives a compliance code: add
+it to `iosApp/Info.plist` as `ITSEncryptionExportComplianceCode` so later builds don't ask again.
 
 ## 10. Build, upload, review
 

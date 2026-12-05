@@ -42,18 +42,29 @@ The project names no signing team on purpose: the old one belonged to another or
    app group and the Network Extensions capability in that team.
 3. Never pick another team, or the IDs get registered there and are hard to get back.
 
-## 3. Privacy manifest (needed before upload)
+## 3. Privacy manifest (done)
 
-The app, tunnel and widget read and write `UserDefaults` (including the shared app group), which
-is a "required reason" API. Without a `PrivacyInfo.xcprivacy` declaring it, App Store Connect
-refuses the upload. Add one to each target with:
+App Store Connect refuses an upload whose code uses a "required reason" API without declaring it.
+Each target has its own `PrivacyInfo.xcprivacy`, bundled as a resource:
 
-- `NSPrivacyTracking` = false, no tracking domains, no collected data types.
-- `NSPrivacyAccessedAPITypes`: `NSPrivacyAccessedAPICategoryUserDefaults` with reasons `CA92.1`
-  (the app's own defaults) and `1C8F.1` (defaults shared through the app group).
+| File | Declares |
+|---|---|
+| `iosApp/iosApp/PrivacyInfo.xcprivacy` | `UserDefaults`: `CA92.1`, `1C8F.1`; file timestamp: `C617.1` |
+| `iosApp/QuietrouteTunnel/PrivacyInfo.xcprivacy` | `UserDefaults`: `CA92.1`, `1C8F.1`; file timestamp: `C617.1` |
+| `iosApp/QuietrouteWidget/PrivacyInfo.xcprivacy` | `UserDefaults`: `CA92.1`, `1C8F.1` |
 
-Check the third-party code (TunnelKit, OpenSSL, SwiftyBeaver) for its own required-reason API
-use too.
+All three: `NSPrivacyTracking` false, no tracking domains, no collected data types.
+
+- `UserDefaults`: `CA92.1` for the app's own defaults (`Store` uses `.standard`), `1C8F.1` for the
+  app group defaults shared by the app, tunnel and widget (`TunnelVpnEngine`, `Features`,
+  `DnsTunnel`, TunnelKit's provider configuration).
+- File timestamp `C617.1`: `DnsTunnel` reads the size of its debug log in the app group container,
+  and SwiftyBeaver (linked through TunnelKit) reads its log file's attributes. The widget links
+  neither.
+- OpenSSL (`openssl.framework`) ships its own manifest.
+
+When you add code that uses another required-reason API (file timestamps, system boot time, disk
+space, active keyboards), add it to the manifest of every target that links that code.
 
 ## 4. App Store Connect: create the app
 

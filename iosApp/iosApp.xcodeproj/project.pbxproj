@@ -32,6 +32,9 @@
 		AA00000000000000000002B4 /* QuietrouteKit in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000D4 /* QuietrouteKit */; };
 		AA00000000000000000002B5 /* QuietrouteKit in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000D5 /* QuietrouteKit */; };
 		AA00000000000000000002B6 /* QuietrouteWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AA00000000000000000002F5 /* QuietrouteWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		AA00000000000000000004B0 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000004F0 /* PrivacyInfo.xcprivacy */; };
+		AA00000000000000000004B1 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000004F1 /* PrivacyInfo.xcprivacy */; };
+		AA00000000000000000004B2 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000004F2 /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -61,6 +64,9 @@
 		AA00000000000000000002F3 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AA00000000000000000002F4 /* QuietrouteWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = QuietrouteWidget.entitlements; sourceTree = "<group>"; };
 		AA00000000000000000002F5 /* QuietrouteWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = QuietrouteWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA00000000000000000004F0 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		AA00000000000000000004F1 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		AA00000000000000000004F2 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -195,6 +201,7 @@
 				AA00000000000000000000F6 /* TunnelVpnEngine.swift */,
 				AA00000000000000000000F3 /* Info.plist */,
 				AA00000000000000000000F4 /* iosApp.entitlements */,
+				AA00000000000000000004F0 /* PrivacyInfo.xcprivacy */,
 			);
 			path = iosApp;
 			sourceTree = "<group>";
@@ -217,6 +224,7 @@
 				AA00000000000000000000F9 /* DnsTunnel.swift */,
 				AA00000000000000000000FA /* Info.plist */,
 				AA00000000000000000000FB /* QuietrouteTunnel.entitlements */,
+				AA00000000000000000004F1 /* PrivacyInfo.xcprivacy */,
 			);
 			path = QuietrouteTunnel;
 			sourceTree = "<group>";
@@ -227,6 +235,7 @@
 				AA00000000000000000002F2 /* QuietrouteWidget.swift */,
 				AA00000000000000000002F3 /* Info.plist */,
 				AA00000000000000000002F4 /* QuietrouteWidget.entitlements */,
+				AA00000000000000000004F2 /* PrivacyInfo.xcprivacy */,
 			);
 			path = QuietrouteWidget;
 			sourceTree = "<group>";
@@ -289,6 +298,7 @@
 			buildPhases = (
 				AA00000000000000000000E2 /* Sources */,
 				AA00000000000000000000E3 /* Frameworks */,
+				AA00000000000000000000E4 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -309,6 +319,7 @@
 			buildPhases = (
 				AA00000000000000000002P1 /* Sources */,
 				AA00000000000000000002P2 /* Frameworks */,
+				AA00000000000000000002P3 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -367,6 +378,23 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AA00000000000000000004B0 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA00000000000000000000E4 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA00000000000000000004B1 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA00000000000000000002P3 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA00000000000000000004B2 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

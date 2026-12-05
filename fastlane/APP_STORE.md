@@ -14,6 +14,8 @@ Facts the answers rest on (from the project):
   tunnel runs OpenVPN through TunnelKit (GPL v3 with an App Store permission, see `../NOTICE.md`).
 - iPhone and iPad (`TARGETED_DEVICE_FAMILY = 1,2`), iOS 18 and later, version 2.0 (build 2).
 - No accounts, ads, analytics or crash reporting; nothing is sent to the developer.
+- App icon: `iosApp/iosApp/Assets.xcassets/AppIcon.appiconset/AppIcon.png`, one 1024 × 1024 image
+  with no transparency, drawn from `../androidApp/icon-source.svg` (same shield, same blue).
 
 ---
 

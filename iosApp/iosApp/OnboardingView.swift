@@ -1,5 +1,6 @@
 import QuietrouteKit
 import SwiftUI
+import UIKit
 
 private struct Page {
     let icon: String
@@ -7,13 +8,17 @@ private struct Page {
     let body: String
 }
 
-private let pages = [
+/// "iPhone" or "iPad", and "iOS" or "iPadOS", so the text matches the device it's read on.
+@MainActor private let device = UIDevice.current.model
+@MainActor private let system = UIDevice.current.systemName
+
+@MainActor private let pages = [
     Page(icon: "lock.shield.fill", title: "Private by default",
-         body: "Quietroute encrypts the traffic between your iPhone and the VPN server, so public Wi-Fi stays private."),
+         body: "Quietroute encrypts the traffic between your \(device) and the VPN server, so public Wi-Fi stays private."),
     Page(icon: "globe.americas.fill", title: "Servers around the world",
          body: "Pick a country, or let Quietroute find the fastest server using live latency."),
     Page(icon: "bolt.fill", title: "One tap and you're on",
-         body: "When you connect, iOS asks once to add a VPN configuration. You can turn it off any time."),
+         body: "When you connect, \(system) asks once to add a VPN configuration. You can turn it off any time."),
 ]
 
 struct OnboardingView: View {

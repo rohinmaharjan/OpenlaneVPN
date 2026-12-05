@@ -166,6 +166,14 @@ test with at least 12 testers who stay opted in for 14 days in a row before it c
 production. Create the Closed testing track, add the testers' Google accounts (an email list or a
 Google Group), share the opt-in link, and upload the same bundle there.
 
+**Managed publishing: off during testing, on for production.** Play has one switch for the whole
+app (Publishing overview → Managed publishing), not one per track. It is off now, so the closed
+test goes live as soon as Google approves it and the 14 days start right away. Turn it on before
+sending the production release for review: approved changes then wait under "Changes ready to
+publish" until you click Publish, so you choose the day the app goes live. While it is on, test
+releases wait for Publish too; switch it off for a while if you want test updates to go out by
+themselves.
+
 ## When the ads build ships
 
 Only after ics-openvpn's author has granted a licence for it (see NOTICE.md), and in the same update:
